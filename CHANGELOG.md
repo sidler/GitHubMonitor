@@ -3,6 +3,13 @@
 What changed in each released version. The app shows this file itself, under
 *GitHub Monitor → What's New*.
 
+## 2.13.0
+
+- **A folded conversation shows its screenshot** — under the line, without
+  opening it.
+- **A conversation's line names its subject** — not only the badge above it.
+- **`@` completes names in both review boxes** — on the conversation page.
+
 ## 2.12.1
 
 - **The conversation is the first file in a review's tree** — what was
