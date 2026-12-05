@@ -45,9 +45,8 @@ struct WholeReviewWriting {
 /// The page behind the last entry in the file tree.
 struct ConversationPage: View {
     let content: ConversationContent
-    /// Sends the diff to the file a conversation hangs in. Nil where
-    /// there is nowhere to send it.
-    var jump: ((ReviewThread) -> Void)?
+    /// Sends the diff to a file. Nil where there is nowhere to send it.
+    var jump: ((String) -> Void)?
     /// What has been written and not sent, so the boxes open holding it.
     let draft: ReviewDraft?
     /// Nil where the diff is a reader: a pull request that has left the
@@ -61,6 +60,7 @@ struct ConversationPage: View {
         VStack(alignment: .leading, spacing: 18) {
             said
             if !content.threads.isEmpty { onTheDiff }
+            if let draft, !draft.comments.isEmpty { yetToSend(draft.comments) }
             if let writing { boxes(writing) }
         }
         .padding(.horizontal, 12)
@@ -167,6 +167,82 @@ struct ConversationPage: View {
                 }
             }
         }
+    }
+
+    // MARK: - What is written and not sent
+
+    /// The review being written, listed where everything else about this
+    /// pull request is listed.
+    ///
+    /// A review of forty files hides its remarks in forty places, and
+    /// before this the only way to see what you had written was to walk
+    /// the diff again -- which is the same reason the conversations are
+    /// listed here. Read-only: a remark is edited where it was written,
+    /// beside the line it is about.
+    private func yetToSend(_ comments: [DraftComment]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Divider()
+
+            HStack(spacing: 6) {
+                Image(systemName: "pencil.line")
+                    .font(.caption)
+                    .foregroundStyle(Ink.purple)
+                Text("Not sent yet")
+                    .font(.subheadline.weight(.semibold))
+                Text(comments.count == 1 ? "1 remark" : "\(comments.count) remarks")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            ForEach(ConversationIndex.files(of: comments), id: \.path) { group in
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(group.path)
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.head)
+                    ForEach(group.drafts) { comment in
+                        draftRow(comment)
+                    }
+                }
+            }
+        }
+    }
+
+    private func draftRow(_ comment: DraftComment) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            Text("Line \(comment.line)")
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.secondary)
+                .frame(width: 60, alignment: .leading)
+
+            VStack(alignment: .leading, spacing: 3) {
+                if comment.isSuggested {
+                    // The one thing about a remark that must not be
+                    // guessed from its words: who wrote them.
+                    Label("Suggested \u{2014} not read yet", systemImage: "sparkles")
+                        .font(.caption)
+                        .foregroundStyle(Ink.purple)
+                }
+                MarkdownText(source: comment.body, overflowNote: "")
+                    .font(.callout)
+            }
+
+            Spacer(minLength: 8)
+
+            Button { jump?(comment.path) } label: {
+                Image(systemName: "chevron.right.circle")
+                    .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain)
+            .pointerStyle(.link)
+            .disabled(jump == nil)
+            .help("Go to this remark in \(comment.path)")
+            .accessibilityLabel("Go to \(comment.path), line \(comment.line)")
+        }
+        .padding(.vertical, 5)
+        .padding(.horizontal, 6)
+        .background(.quaternary.opacity(0.25), in: RoundedRectangle(cornerRadius: 5))
     }
 
     private func threadRow(_ thread: ReviewThread) -> some View {
@@ -351,6 +427,24 @@ enum ConversationIndex {
         }
     }
 
+    /// The same, for remarks nobody has sent yet.
+    ///
+    /// Grouped by file in the order they were written, and within a file
+    /// by the line they hang on -- which is how they are read in the
+    /// diff, and the only order that lets two remarks on one file be
+    /// told apart.
+    static func files(of drafts: [DraftComment]) -> [(path: String, drafts: [DraftComment])] {
+        var order: [String] = []
+        var buckets: [String: [DraftComment]] = [:]
+        for draft in drafts {
+            if buckets[draft.path] == nil { order.append(draft.path) }
+            buckets[draft.path, default: []].append(draft)
+        }
+        return order.map { path in
+            (path, (buckets[path] ?? []).sorted { $0.line < $1.line })
+        }
+    }
+
     static func sorted(_ threads: [ReviewThread]) -> [ReviewThread] {
         threads.sorted { lhs, rhs in
             lhs.isResolved == rhs.isResolved
@@ -371,11 +465,11 @@ enum ConversationIndex {
 /// like a question about nothing.
 private struct IndexedThread: View {
     let thread: ReviewThread
-    let jump: ((ReviewThread) -> Void)?
+    let jump: ((String) -> Void)?
 
     @StateObject private var fold: ThreadFold
 
-    init(thread: ReviewThread, jump: ((ReviewThread) -> Void)?) {
+    init(thread: ReviewThread, jump: ((String) -> Void)?) {
         self.thread = thread
         self.jump = jump
         _fold = StateObject(wrappedValue: ThreadFold(isResolved: thread.isResolved))
@@ -459,7 +553,7 @@ private struct IndexedThread: View {
                     .help("Resolved")
             }
 
-            Button { jump?(thread) } label: {
+            Button { jump?(thread.path) } label: {
                 Image(systemName: "chevron.right.circle")
                     .foregroundStyle(.secondary)
             }

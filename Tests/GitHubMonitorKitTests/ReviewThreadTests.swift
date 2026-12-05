@@ -831,6 +831,19 @@ struct ConversationIndexTests {
         )
     }
 
+    /// The review being written is listed on the same page, so a review
+    /// of forty files does not hide its own remarks in forty places.
+    @Test("Remarks not sent yet group by file, and by line inside one")
+    func drafts() {
+        let groups = ConversationIndex.files(of: [
+            DraftComment(path: "src/B.php", line: 40, body: "later"),
+            DraftComment(path: "src/A.php", line: 7, body: "other file"),
+            DraftComment(path: "src/B.php", line: 4, body: "earlier"),
+        ])
+        #expect(groups.map(\.path) == ["src/B.php", "src/A.php"])
+        #expect(groups.first?.drafts.map(\.body) == ["earlier", "later"])
+    }
+
     /// Files in the order the conversations arrive, which is the order
     /// the diff puts them in -- not alphabetical, which would send a
     /// reader back and forth through the review.

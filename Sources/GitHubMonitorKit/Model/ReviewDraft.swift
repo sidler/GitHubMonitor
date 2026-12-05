@@ -20,8 +20,19 @@ public struct DraftComment: Identifiable, Hashable, Sendable, Codable {
     public let replyTo: String?
     public var body: String
     public var writtenAt: Date
+    /// Whether a first pass proposed this rather than somebody writing
+    /// it. Nil in a draft written before first passes existed, which is
+    /// what those drafts are: every word of them was typed.
+    ///
+    /// Optional for the same reason `replyTo` is -- a missing field
+    /// decodes rather than throwing, so nobody's half-written review is
+    /// thrown away by an update.
+    public let suggested: Bool?
 
     public var isReply: Bool { replyTo != nil }
+    /// Said in the row the remark is drawn in, so nothing goes out that
+    /// somebody has not read.
+    public var isSuggested: Bool { suggested == true }
 
     public init(
         id: UUID = UUID(),
@@ -30,7 +41,8 @@ public struct DraftComment: Identifiable, Hashable, Sendable, Codable {
         side: ReviewThread.Side = .new,
         replyTo: String? = nil,
         body: String,
-        writtenAt: Date = .now
+        writtenAt: Date = .now,
+        suggested: Bool = false
     ) {
         self.id = id
         self.path = path
@@ -39,6 +51,7 @@ public struct DraftComment: Identifiable, Hashable, Sendable, Codable {
         self.replyTo = replyTo
         self.body = body
         self.writtenAt = writtenAt
+        self.suggested = suggested
     }
 }
 

@@ -33,6 +33,7 @@ public enum SettingsTab: String, Hashable, CaseIterable, Sendable {
     case lists
     case filters
     case general
+    case firstPass
     case requests
 }
 

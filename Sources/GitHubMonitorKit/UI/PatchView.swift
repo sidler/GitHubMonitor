@@ -61,6 +61,10 @@ struct DiffOverlay: View {
     var wholeReview: WholeReviewWriting?
     /// The review being written for this pull request, if any.
     var draft: ReviewDraft?
+    /// What a first pass is told to look for, as the settings have it.
+    var firstPassBrief: String = FirstPass.defaultBrief
+    /// The checkout it may read, where the settings name one.
+    var firstPassCheckout: URL?
     /// How to write into it. Nil leaves the diff a reader.
     var writing: DraftWriting?
     /// Whether the pull request has been pushed to since this diff was
@@ -325,6 +329,17 @@ struct DiffOverlay: View {
             }
 
             if setLayout != nil || setPaging != nil {
+                Divider().frame(height: 14)
+            }
+
+            // Beside the review's own buttons, because what it makes is
+            // the start of that review -- and before them, because it is
+            // the thing done first.
+            if let suggest = writing?.suggest {
+                FirstPassButton(
+                    files: files, brief: firstPassBrief,
+                    checkout: firstPassCheckout, suggest: suggest
+                )
                 Divider().frame(height: 14)
             }
 
@@ -813,7 +828,7 @@ struct DiffOverlay: View {
                 // a remark on a removed line of a renamed file arrives
                 // under the old name and would match no row here.
                 content: withThreads(conversation ?? ConversationContent()),
-                jump: { thread in go(to: thread.path) },
+                jump: { path in go(to: path) },
                 draft: draft,
                 writing: wholeReview,
                 mentioning: writing?.mentioning

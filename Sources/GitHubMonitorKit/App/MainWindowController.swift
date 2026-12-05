@@ -363,6 +363,10 @@ public final class MainWindowController: NSObject, NSWindowDelegate, NSToolbarDe
                 )
             },
             draft: state.reviewDrafts[opened.pullRequestID],
+            firstPassBrief: state.settings.firstPassBrief,
+            firstPassCheckout: item.map {
+                FirstPass.checkout(for: $0.repository, under: state.settings.firstPassCheckouts)
+            } ?? nil,
             // Only where there is a pull request to write about. A diff
             // opened for something that has since left the lists can be
             // read; it cannot be reviewed.
@@ -384,6 +388,12 @@ public final class MainWindowController: NSObject, NSWindowDelegate, NSToolbarDe
                     },
                     setResolved: { [controller] thread, resolved in
                         controller.setResolved(resolved, thread: thread, in: item.id)
+                    },
+                    suggest: { [controller] path, line, side, body in
+                        controller.addRemark(
+                            to: item, path: path, line: line, side: side,
+                            body: body, suggested: true
+                        )
                     },
                     mentioning: Mentioning(
                         ask: { [controller] query in

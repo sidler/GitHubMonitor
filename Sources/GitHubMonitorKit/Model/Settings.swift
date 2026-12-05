@@ -386,10 +386,27 @@ public final class Settings {
         didSet { store.set(notificationGrouping.rawValue, forKey: Key.notificationGrouping) }
     }
 
+    /// What a first pass is told to look for, beyond the shape of its
+    /// answer.
+    ///
+    /// Empty means the default, so clearing the box is a way back rather
+    /// than a way to send a diff with no instructions attached to it.
+    public var firstPassBrief: String {
+        didSet { store.set(firstPassBrief, forKey: Key.firstPassBrief) }
+    }
+
+    /// Where this machine keeps its checkouts, for a first pass to read
+    /// the code behind a diff. Empty means it reads the diff alone.
+    public var firstPassCheckouts: String {
+        didSet { store.set(firstPassCheckouts, forKey: Key.firstPassCheckouts) }
+    }
+
     private let store: UserDefaults
 
     public init(store: UserDefaults = .standard) {
         self.store = store
+        firstPassBrief = store.string(forKey: Key.firstPassBrief) ?? FirstPass.defaultBrief
+        firstPassCheckouts = store.string(forKey: Key.firstPassCheckouts) ?? ""
         statusBarStyle =
             (store.string(forKey: Key.statusBarStyle).flatMap(StatusBarStyle.init(rawValue:))) ?? .separate
         let saved = store.double(forKey: Key.refreshInterval)
@@ -542,6 +559,8 @@ public final class Settings {
     }
 
     private enum Key {
+        static let firstPassBrief = "firstPassBrief"
+        static let firstPassCheckouts = "firstPassCheckouts"
         static let statusBarStyle = "statusBarStyle"
         static let refreshInterval = "refreshInterval"
         static let repositoryFilters = "repositoryFilters"
