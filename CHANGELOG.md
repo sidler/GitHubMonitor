@@ -3,6 +3,17 @@
 What changed in each released version. The app shows this file itself, under
 *GitHub Monitor → What's New*.
 
+## 2.14.0
+
+- **Claude Code can read a diff before you do** — *First pass* proposes
+  remarks into your review; nothing is sent.
+- **What a first pass asks for is yours to set** — the brief, the language
+  the remarks are written in, and a folder of checkouts it may read.
+- **The review you are writing is listed on the conversation page** — under
+  the file and line each remark hangs on.
+- **A remark about the whole pull request can carry a conventional word** —
+  the chips now sit above the review's own boxes.
+
 ## 2.13.0
 
 - **A folded conversation shows its screenshot** — under the line, without
