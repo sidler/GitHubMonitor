@@ -123,7 +123,13 @@ struct BodyImageView: View {
                 .buttonStyle(.plain)
                 .pointerStyle(.link)
                 .help("See it full size")
-                .sheet(isPresented: $full.isOn) { viewer(image) }
+                // A popover rather than a sheet, which is how every
+                // other panel in the app opens: a sheet shuts on its own
+                // button and on nothing else, so a click beside the
+                // picture was swallowed by a window that would not
+                // answer. Clicking away from something you are only
+                // looking at should put it away.
+                .popover(isPresented: $full.isOn, arrowEdge: .bottom) { viewer(image) }
             } else if loader.isRefused {
                 link
             } else {
@@ -144,7 +150,8 @@ struct BodyImageView: View {
     /// sending somebody to Safari to look at a thing the app is holding
     /// in memory is the sort of errand an app should be saving them.
     /// The way out to GitHub stays, for the times the question is about
-    /// the issue rather than the picture.
+    /// the issue rather than the picture. Done stays too, beside the two
+    /// ways out that need no button: escape, and a click anywhere else.
     private func viewer(_ image: NSImage) -> some View {
         VStack(spacing: 0) {
             Image(nsImage: image)
