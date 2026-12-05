@@ -91,6 +91,18 @@ struct ConventionalCommentTests {
         #expect(second.text.hasSuffix("rename this"))
     }
 
+    /// The badge is a picture of a word, and prose running on beside it
+    /// reads as a caption rather than as the remark.
+    @Test("The badge ends its line, and takes the break with it when removed")
+    func breaksTheLine() {
+        let on = ConventionalComment.applying(label: "issue", to: "the lock is not held")
+        #expect(on.text.hasSuffix("\nthe lock is not held"))
+        // The caret belongs on the new line, not at the end of the badge.
+        #expect(on.text.utf16.count - on.bodyStart == "the lock is not held".utf16.count)
+        #expect(ConventionalComment.applying(label: nil, to: on.text).text
+            == "the lock is not held")
+    }
+
     /// Pressing the lit chip again, which is the only way back to an
     /// unlabelled remark without editing markdown by hand.
     @Test("Taking the word off leaves the prose")

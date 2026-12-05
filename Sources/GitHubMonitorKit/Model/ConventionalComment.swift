@@ -235,7 +235,13 @@ public enum ConventionalComment {
     ) -> Rewrite {
         let old = head(of: text)
         let body = String(text.dropFirst(utf16: old?.length ?? 0))
-        let head = label.map { badge(label: $0, decoration: decoration) } ?? ""
+        // The badge ends the line it is on. It is a picture of a word,
+        // and a sentence running on beside a picture reads as a caption
+        // -- while the extension everybody else writes these with puts
+        // the badge above the prose. Taking the word off again removes
+        // the break with it: the patterns that match a head end in
+        // `\s*`, so the newline counts as part of what is replaced.
+        let head = label.map { badge(label: $0, decoration: decoration) + "\n" } ?? ""
         return Rewrite(
             text: head + body,
             bodyStart: head.utf16.count,

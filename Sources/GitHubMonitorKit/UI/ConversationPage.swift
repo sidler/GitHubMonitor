@@ -274,6 +274,10 @@ private struct WholeReviewBox: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
+            // Above the box, as in the diff's own editor: the word comes
+            // first in the remark and first in the writing of one.
+            ConventionalCommentBar(text: $typed.text, caret: caret)
+
             MarkdownBar(
                 text: $typed.text,
                 caret: caret,
