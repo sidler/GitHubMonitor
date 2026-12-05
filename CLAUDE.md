@@ -1,0 +1,4 @@
+- Regenerate `Resources/AppIcon.icns` with `make icon` only when the artwork changes.
+- Create the signing certificate once with `Scripts/create-signing-certificate.sh`.
+- Leave the build number out of `Resources/Info.plist`; the bundle script sets it from the commit count.
+- Keep the menu-bar-only activation policy set in `main.swift`, not via LSUIElement in Info.plist.
