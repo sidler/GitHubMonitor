@@ -319,7 +319,12 @@ h2{font-size:clamp(28px,4vw,42px);margin-top:12px;letter-spacing:-.03em}
 .frow:first-of-type{margin-top:clamp(40px,5vw,60px)}
 .frow.flip{grid-template-columns:minmax(0,1.14fr) minmax(0,.86fr)}
 .frow.flip .ftext{order:2}
-@media (max-width:900px){.frow,.frow.flip .ftext{grid-template-columns:1fr;order:0}}
+/* one column, and the text first again — .frow.flip needs naming here, or its
+   own two-column rule outranks the reset and leaves the text in a sliver */
+@media (max-width:900px){
+  .frow,.frow.flip{grid-template-columns:1fr}
+  .frow.flip .ftext{order:0}
+}
 .ftext h3{font-size:clamp(22px,2.6vw,28px);letter-spacing:-.025em}
 .ftext p{margin-top:14px;color:var(--ink-2);font-size:16.5px}
 .flist{list-style:none;margin:20px 0 0;padding:0}
@@ -403,6 +408,7 @@ footer{--mark-bg:#ffffff;--mark-ink:#070a11;
       GitHub Monitor
     </a>
     <nav class="nav-links">
+      <a href="#firstpass">First pass</a>
       <a href="#review">Reviewing</a>
       <a href="#lists">Lists</a>
       <a href="#charts">Charts</a>
@@ -446,11 +452,12 @@ footer{--mark-bg:#ffffff;--mark-ink:#070a11;
   <div class="stage-shell">
     <div class="stage" id="stage">
       <div class="shots" id="shots">
-        <picture class="tall on"><source srcset="Docs/screenshots/dark/menubar.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/menubar.png" width="418" height="590" decoding="async" alt="The menu bar shows five reviews requested, five of your own pull requests and one unread mention; the popover under it lists them with what has happened to each."></picture>
+        <picture class="tall on"><source srcset="Docs/screenshots/dark/menubar.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/menubar.png" width="418" height="632" decoding="async" alt="The menu bar shows five reviews requested, five of your own pull requests and one unread mention; the popover under it lists them with what has happened to each."></picture>
         <picture><source srcset="Docs/screenshots/dark/window.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/window.png" width="1320" height="840" decoding="async" alt="The window: the lists in the sidebar, the pull requests of one list, and the detail pane for the selected one."></picture>
         <picture><source srcset="Docs/screenshots/dark/review.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/review.png" width="1400" height="880" decoding="async" alt="A review in its own window: the file tree, the patch, and the pull request's details beside it."></picture>
-        <picture><source srcset="Docs/screenshots/dark/remark.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/remark.png" width="838" height="176" decoding="async" alt="The remark editor: the conventional comment labels, the markdown buttons, and the draft kept until the review is sent."></picture>
-        <picture><source srcset="Docs/screenshots/dark/labels.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/labels.png" width="1320" height="840" decoding="async" alt="The label picker over the detail pane, with the labels already set listed first."></picture>
+        <picture><source srcset="Docs/screenshots/dark/conversation.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/conversation.png" width="1400" height="880" decoding="async" alt="The conversation page: what was said with a review, what was said on its own, every conversation on the diff, and the remarks not sent yet."></picture>
+        <picture><source srcset="Docs/screenshots/dark/remark.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/remark.png" width="775" height="172" decoding="async" alt="The remark editor: the conventional comment labels, the markdown buttons, and the draft kept until the review is sent."></picture>
+        <picture><source srcset="Docs/screenshots/dark/firstpass.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/firstpass.png" width="1060" height="760" decoding="async" alt="Settings on the First pass tab: the folder the checkouts are under, and the brief Claude Code is given."></picture>
         <picture><source srcset="Docs/screenshots/dark/trends.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/trends.png" width="1320" height="840" decoding="async" alt="The Trends view: how long reviews take, and how much stands open over time."></picture>
       </div>
     </div>
@@ -463,13 +470,42 @@ footer{--mark-bg:#ffffff;--mark-ink:#070a11;
   </div>
 </section>
 
+<!-- ============================ FIRST PASS ============================ -->
+<section class="band" id="firstpass">
+  <div class="wrap">
+    <p class="kicker">Read before you read</p>
+    <h2>A first pass, before yours.</h2>
+    <p class="sub">Press <em>First pass</em> and Claude Code reads the diff and writes what it
+      would say about it. The remarks land in the review as your own unsent suggestions, each on
+      its line and under a conventional word. Nothing reaches GitHub until you send it.</p>
+
+    <div class="frow flip">
+      <div class="ftext">
+        <h3>What it is asked for is yours to set</h3>
+        <p>The brief is a text box in Settings, not something the app keeps to itself: what to
+          look for, how much to say, and which language to say it in. The shape of the answer
+          stays with the app, because a brief that could drop it would break the feature
+          silently.</p>
+        <ul class="flist">
+          <li>Point it at the folder your checkouts live under and it reads the code around the diff — the callers, the tests, the project's own <code>CLAUDE.md</code></li>
+          <li>It can read, never run or change: a pull request whose checkout is not there is read from the diff alone</li>
+          <li>Every remark is a draft you can edit, relabel or delete before anything is sent</li>
+          <li>At most eight by default, and nothing at all is a valid answer</li>
+        </ul>
+      </div>
+      <figure class="shot"><picture><source srcset="Docs/screenshots/dark/firstpass.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/firstpass.png" alt="Settings on the First pass tab: the folder the checkouts are kept under, and the brief Claude Code is given." loading="lazy" width="1060" height="760"></picture></figure>
+    </div>
+  </div>
+</section>
+
 <!-- ============================ REVIEW ============================ -->
 <section class="band" id="review">
   <div class="wrap">
     <p class="kicker">Review without leaving it</p>
     <h2>The whole review happens in the app.</h2>
-    <p class="sub">A diff read three words at a time in a 400-point pane is not read. Clicking a file
-      opens every file's patch in one scrolling overlay, with a tree to jump by.</p>
+    <p class="sub">A diff read three words at a time in a 400-point pane is not read. A double-click
+      opens the pull request in a review window of its own, with every file's patch and a tree to
+      jump by.</p>
 
     <div class="frow">
       <div class="ftext">
@@ -501,6 +537,22 @@ footer{--mark-bg:#ffffff;--mark-ink:#070a11;
       <figure class="shot"><picture><source srcset="Docs/screenshots/dark/side-by-side.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/side-by-side.png" alt="The same patch in two columns with the changed words marked." loading="lazy" width="1400" height="880"></picture></figure>
     </div>
 
+    <div class="frow">
+      <div class="ftext">
+        <h3>Everything said about it, on one page</h3>
+        <p>The first entry in a review's tree is not a file: it is the conversation. What was
+          said with a review, what was said on its own, and every conversation on the diff —
+          grouped by file, with the line each belongs to.</p>
+        <ul class="flist">
+          <li>Your own unsent remarks are listed under <em>Not sent yet</em>, so nothing is forgotten in a file you turned away from</li>
+          <li>A folded conversation shows its subject on the line, and its screenshot under it</li>
+          <li>Press one to go to the line it was written on</li>
+          <li>A remark about the whole pull request can carry a conventional word too, and <code>@</code> completes names in both boxes</li>
+        </ul>
+      </div>
+      <figure class="shot"><picture><source srcset="Docs/screenshots/dark/conversation.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/conversation.png" alt="The conversation page: what was said with a review, what was said on its own, the four conversations on the diff grouped by file, and one remark not sent yet." loading="lazy" width="1400" height="880"></picture></figure>
+    </div>
+
     <div class="fullrow">
       <div class="ftext">
         <h3>Write the remark, don't type the markdown</h3>
@@ -514,7 +566,7 @@ footer{--mark-bg:#ffffff;--mark-ink:#070a11;
           <li>Closing a review with words still in a box asks what should become of them</li>
         </ul>
       </div>
-      <figure class="shot pad closeup"><picture><source srcset="Docs/screenshots/dark/remark.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/remark.png" alt="The box a remark is written in: a row of conventional comment labels, a row of markdown buttons with a preview toggle, the text, and Add and Cancel underneath." loading="lazy" width="838" height="176"></picture></figure>
+      <figure class="shot pad closeup"><picture><source srcset="Docs/screenshots/dark/remark.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/remark.png" alt="The box a remark is written in: a row of conventional comment labels, a row of markdown buttons with a preview toggle, the text, and Add and Cancel underneath." loading="lazy" width="775" height="172"></picture></figure>
     </div>
 
     <div class="cards">
@@ -544,6 +596,16 @@ footer{--mark-bg:#ffffff;--mark-ink:#070a11;
         <p>Each one stands at its line, settled ones shut, with the few lines of code it was about where GitHub no longer gives it a place.</p>
       </article>
       <article class="card">
+        <div class="ic"><svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor"><path d="M1.5 2h5A1.5 1.5 0 0 1 8 3.5v9A1.5 1.5 0 0 1 6.5 14h-5A1.5 1.5 0 0 1 0 12.5v-9A1.5 1.5 0 0 1 1.5 2Zm8 0h5A1.5 1.5 0 0 1 16 3.5v9a1.5 1.5 0 0 1-1.5 1.5h-5A1.5 1.5 0 0 1 8 12.5v-9A1.5 1.5 0 0 1 9.5 2Z"/></svg></div>
+        <h4>Several reviews at once</h4>
+        <p>Command-click the rows you mean and open a review window for each. The file lists are asked for together rather than one after another, so a handful opens about a third quicker.</p>
+      </article>
+      <article class="card">
+        <div class="ic"><svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor"><path d="M8 2a6 6 0 1 1-5.6 8.1.75.75 0 1 1 1.4-.5A4.5 4.5 0 1 0 8 3.5c-1.2 0-2.3.5-3.1 1.2l1.1 1.1H2.5V2.6l1.3 1.3A6 6 0 0 1 8 2Z"/></svg></div>
+        <h4>Ask somebody, or ask again</h4>
+        <p>A filtered list of who the repository can be asked, from either sidebar. A review that was dismissed can be asked for again with the ↻ beside the reviewer's name.</p>
+      </article>
+      <article class="card">
         <div class="ic"><svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor"><path d="M1 3.5A1.5 1.5 0 0 1 2.5 2h4l2 2h5A1.5 1.5 0 0 1 15 5.5v7A1.5 1.5 0 0 1 13.5 14h-11A1.5 1.5 0 0 1 1 12.5v-9Z"/></svg></div>
         <h4>Commits, pictures, and what it links to</h4>
         <p>A pull request's commits with each one's own checks. Pictures in a description are drawn, private attachments included. A panel summarises the issue it closes without leaving the diff.</p>
@@ -569,6 +631,7 @@ footer{--mark-bg:#ffffff;--mark-ink:#070a11;
           <li>The date turns orange and then red once your own review has been outstanding too long</li>
           <li>Press a symbol in the legend, or a label on a row, to see only those rows</li>
           <li>Sorting and grouping per list; each list remembers its own choices</li>
+          <li>Type part of a title to narrow the list, and part of a path to narrow a review's file tree</li>
           <li>A detail pane with the branch, the files, every check and each reviewer</li>
         </ul>
       </div>
@@ -593,18 +656,19 @@ footer{--mark-bg:#ffffff;--mark-ink:#070a11;
 
     <div class="frow">
       <div class="ftext">
-        <h3>What an issue is part of, and what is under it</h3>
-        <p>GitHub's own relation, not a number read out of prose. An epic lists its children
-          with how far through them it is; the far commoner case — an issue that is somebody's
-          sub-task — says what it belongs to.</p>
+        <h3>Where a ticket stands, and what is under it</h3>
+        <p>Who it is on, what state it is in, and the boards it sits on with the column it is
+          in on each. Under that, GitHub's own relation rather than a number read out of prose:
+          an epic lists its children with how far through them it is.</p>
         <ul class="flist">
-          <li>"6 of 11 done" and a bar, each child with its state and its type</li>
-          <li>The count is on the row too, so a list of epics can be read for who is nearly done without opening any of them</li>
-          <li>Clicking a child previews it in the same panel the linked pull requests open</li>
+          <li>Move it to another column from the pane — press the column and pick, without opening a browser</li>
+          <li>An issue list can be grouped by board, beside <em>By repository</em></li>
+          <li>"6 of 11 done" and a bar, each child with its state and its type; the count is on the row too</li>
+          <li>The far commoner case — an issue that is somebody's sub-task — says what it belongs to</li>
           <li>Long lists fold after the first twelve, and say how many are not shown</li>
         </ul>
       </div>
-      <figure class="shot pad"><picture><source srcset="Docs/screenshots/dark/subissues.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/subissues.png" alt="An issue's detail pane listing its eleven sub-issues with a progress bar reading six of eleven done." loading="lazy" width="400" height="840" style="max-width:410px;margin-inline:auto"></picture></figure>
+      <figure class="shot pad"><picture><source srcset="Docs/screenshots/dark/subissues.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/subissues.png" alt="An issue's detail pane: who it is on, the board and column it sits in, and its eleven sub-issues with a bar reading six of eleven done." loading="lazy" width="400" height="840" style="max-width:410px;margin-inline:auto"></picture></figure>
     </div>
 
     <div class="frow flip">
@@ -633,7 +697,7 @@ footer{--mark-bg:#ffffff;--mark-ink:#070a11;
           <li>No Dock icon while it is only watching</li>
         </ul>
       </div>
-      <figure class="shot pad"><picture><source srcset="Docs/screenshots/dark/menubar.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/menubar.png" alt="The menu bar item and the popover under it." loading="lazy" width="418" height="590" style="max-width:430px;margin-inline:auto"></picture></figure>
+      <figure class="shot pad"><picture><source srcset="Docs/screenshots/dark/menubar.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/menubar.png" alt="The menu bar item and the popover under it." loading="lazy" width="418" height="632" style="max-width:430px;margin-inline:auto"></picture></figure>
     </div>
   </div>
 </section>
@@ -752,7 +816,7 @@ footer{--mark-bg:#ffffff;--mark-ink:#070a11;
       </div>
       <div class="step">
         <h4>Tick three scopes</h4>
-        <p><code>repo</code> for pull requests including private ones, <code>notifications</code> for the mention threads, <code>read:org</code> so the app can offer your teams.</p>
+        <p><code>repo</code> for pull requests including private ones, <code>notifications</code> for the mention threads, <code>read:org</code> so the app can offer your teams. <em>Settings → Account</em> says what each one buys and which are missing.</p>
       </div>
       <div class="step">
         <h4>Paste it in</h4>
@@ -839,8 +903,9 @@ footer{--mark-bg:#ffffff;--mark-ink:#070a11;
     { d: 4200, head: 'The counts live in the menu bar.',          tail: 'Reviews requested, your own pull requests, unread mentions — and the popover under them.' },
     { d: 4600, head: 'The window gives the full lists.',          tail: 'A row answers at a glance; the pane beside it gives the branch, the files and the checks.' },
     { d: 5000, head: 'A review opens in its own window.',         tail: 'Several at once as tabs, with the file tree, the patch and the details beside it.' },
+    { d: 4800, head: 'Everything said, on one page.',             tail: 'The review, the plain comments, every conversation on the diff — and what you have not sent.' },
     { d: 4600, head: 'Remarks carry a conventional label.',       tail: 'Pick the label, write the markdown with the buttons — the draft is kept until you send the review.' },
-    { d: 4200, head: 'Labels, set from the pane.',                tail: 'The ones already on the issue come first, the rest you search for.' },
+    { d: 4600, head: 'A first pass, before yours.',               tail: 'Claude Code reads the diff and proposes remarks — the brief is yours, and nothing is sent.' },
     { d: 4400, head: 'Charts for what stands open, and for how you review.', tail: 'Workload, Trends and My Trends.' }
   ];
   var caption = document.getElementById('caption');
