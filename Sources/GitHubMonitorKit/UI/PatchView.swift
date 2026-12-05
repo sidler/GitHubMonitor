@@ -671,12 +671,23 @@ struct DiffOverlay: View {
                 Spacer(minLength: 8)
             }
             .padding(.horizontal, 12)
-            .padding(.vertical, 6)
+            .frame(height: Self.headerHeight)
 
             Divider()
         }
         .background(.background)
     }
+
+    /// Every file's header is this tall, whatever it happens to carry.
+    ///
+    /// It used to be as tall as its tallest button, and which buttons a
+    /// file gets depends on the file: an added or removed file has no
+    /// gaps to open, so it loses the one that expands them, and a bare
+    /// symbol is shorter than a button drawn round one. The tick then
+    /// sat a few points higher or lower from file to file, and ticking
+    /// a diff off meant aiming at each row instead of clicking straight
+    /// down a column.
+    private static let headerHeight: CGFloat = 34
 
     private func changedFileHeader(_ file: ChangedFile) -> some View {
         let state = viewed?.state(file.path) ?? .unviewed
@@ -735,7 +746,7 @@ struct DiffOverlay: View {
                 Spacer(minLength: 8)
             }
             .padding(.horizontal, 12)
-            .padding(.vertical, 6)
+            .frame(height: Self.headerHeight)
 
             Divider()
         }
