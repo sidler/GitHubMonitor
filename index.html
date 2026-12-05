@@ -112,7 +112,7 @@
     --night-strong:#ffffff;
     --night-fill:rgba(255,255,255,.05);
     --night-fill-2:rgba(255,255,255,.12);
-    --night-faint:#6e7a92;
+    --night-faint:#8b96ac;
     --night-mono:#cdd6e6;
     --night-grid:rgba(255,255,255,.045);
     --hero-glow-1:rgba(47,111,235,.40);
@@ -266,10 +266,14 @@ h1.title em{font-style:normal;background:linear-gradient(100deg,#2f6feb 10%,#895
 .cap-text{font-size:14.5px;color:var(--night-ink-2);min-height:22px;text-align:center}
 .cap-text b{color:var(--night-strong);font-weight:580}
 .dots{display:flex;gap:7px}
-.dots button{width:26px;height:5px;border-radius:999px;border:0;background:var(--dot);cursor:pointer;padding:0;
-  transition:background .3s,width .3s}
-.dots button[aria-current="true"]{background:var(--blue);width:40px}
-.dots button:hover{background:var(--dot-hover)}
+/* the bar is 5px tall; the button around it is 24, which is the smallest
+   thing a finger should have to find */
+.dots button{width:42px;height:24px;border:0;background:none;cursor:pointer;padding:0;
+  display:grid;place-items:center}
+.dots button::before{content:"";display:block;width:26px;height:5px;border-radius:999px;
+  background:var(--dot);transition:background .3s,width .3s}
+.dots button[aria-current="true"]::before{background:var(--blue);width:40px}
+.dots button:hover::before{background:var(--dot-hover)}
 .playbtn{border:1px solid var(--night-line);background:var(--night-fill);color:var(--night-ink-2);border-radius:999px;
   width:28px;height:28px;display:grid;place-items:center;cursor:pointer;font-size:11px}
 .playbtn:hover{color:var(--night-strong);background:var(--night-fill-2)}
@@ -387,7 +391,7 @@ footer{--mark-bg:#ffffff;--mark-ink:#070a11;
 .foot nav{margin-left:auto;display:flex;flex-wrap:wrap;gap:22px}
 .foot a{color:#9aa6bd;text-decoration:none}
 .foot a:hover{color:#fff}
-.foot .legal{width:100%;color:#5a6479;font-size:13.5px;padding-top:12px;border-top:1px solid rgba(255,255,255,.06)}
+.foot .legal{width:100%;color:#8b94a8;font-size:13.5px;padding-top:12px;border-top:1px solid rgba(255,255,255,.06)}
 
 /* reveal on scroll */
 .rv{opacity:0;transform:translateY(20px);transition:opacity .7s cubic-bezier(.2,.9,.3,1),transform .7s cubic-bezier(.2,.9,.3,1)}
@@ -453,12 +457,12 @@ footer{--mark-bg:#ffffff;--mark-ink:#070a11;
     <div class="stage" id="stage">
       <div class="shots" id="shots">
         <picture class="tall on"><source srcset="Docs/screenshots/dark/menubar.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/menubar.png" width="418" height="632" decoding="async" alt="The menu bar shows five reviews requested, five of your own pull requests and one unread mention; the popover under it lists them with what has happened to each."></picture>
-        <picture><source srcset="Docs/screenshots/dark/window.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/window.png" width="1320" height="840" decoding="async" alt="The window: the lists in the sidebar, the pull requests of one list, and the detail pane for the selected one."></picture>
-        <picture><source srcset="Docs/screenshots/dark/review.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/review.png" width="1400" height="880" decoding="async" alt="A review in its own window: the file tree, the patch, and the pull request's details beside it."></picture>
-        <picture><source srcset="Docs/screenshots/dark/conversation.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/conversation.png" width="1400" height="880" decoding="async" alt="The conversation page: what was said with a review, what was said on its own, every conversation on the diff, and the remarks not sent yet."></picture>
-        <picture><source srcset="Docs/screenshots/dark/remark.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/remark.png" width="775" height="172" decoding="async" alt="The remark editor: the conventional comment labels, the markdown buttons, and the draft kept until the review is sent."></picture>
-        <picture><source srcset="Docs/screenshots/dark/firstpass.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/firstpass.png" width="1060" height="760" decoding="async" alt="Settings on the First pass tab: the folder the checkouts are under, and the brief Claude Code is given."></picture>
-        <picture><source srcset="Docs/screenshots/dark/trends.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/trends.png" width="1320" height="840" decoding="async" alt="The Trends view: how long reviews take, and how much stands open over time."></picture>
+        <picture aria-hidden="true"><source srcset="Docs/screenshots/dark/window.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/window.png" width="1320" height="840" decoding="async" alt="The window: the lists in the sidebar, the pull requests of one list, and the detail pane for the selected one."></picture>
+        <picture aria-hidden="true"><source srcset="Docs/screenshots/dark/review.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/review.png" width="1400" height="880" decoding="async" alt="A review in its own window: the file tree, the patch, and the pull request's details beside it."></picture>
+        <picture aria-hidden="true"><source srcset="Docs/screenshots/dark/conversation.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/conversation.png" width="1400" height="880" decoding="async" alt="The conversation page: what was said with a review, what was said on its own, every conversation on the diff, and the remarks not sent yet."></picture>
+        <picture aria-hidden="true"><source srcset="Docs/screenshots/dark/remark.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/remark.png" width="775" height="172" decoding="async" alt="The remark editor: the conventional comment labels, the markdown buttons, and the draft kept until the review is sent."></picture>
+        <picture aria-hidden="true"><source srcset="Docs/screenshots/dark/firstpass.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/firstpass.png" width="1060" height="760" decoding="async" alt="Settings on the First pass tab: the folder the checkouts are under, and the brief Claude Code is given."></picture>
+        <picture aria-hidden="true"><source srcset="Docs/screenshots/dark/trends.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/trends.png" width="1320" height="840" decoding="async" alt="The Trends view: how long reviews take, and how much stands open over time."></picture>
       </div>
     </div>
 
@@ -927,6 +931,9 @@ footer{--mark-bg:#ffffff;--mark-ink:#070a11;
     i = (n + scenes.length) % scenes.length;
     for (var k = 0; k < shots.length; k++) {
       shots[k].classList.toggle('on', k === i);
+      // a shot that is not on screen is not read out either
+      if (k === i) { shots[k].removeAttribute('aria-hidden'); }
+      else { shots[k].setAttribute('aria-hidden', 'true'); }
     }
     caption.innerHTML = '<b>' + scenes[i].head + '</b> ' + scenes[i].tail;
     for (var m = 0; m < dots.length; m++) {

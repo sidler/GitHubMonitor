@@ -17,10 +17,12 @@ The project page is at <https://sidler.github.io/GitHubMonitor/>.
 
 **Review without leaving it**
 
-- Every file's patch in one overlay — one column or two, all files or one at a time
+- Every file's patch in a review window of its own — one column or two, all files or one at a time
+- A first pass by Claude Code before yours: it reads the diff and proposes remarks, none of them sent
 - Write remarks on lines, gather them into one review, send it when you are done
 - Answer conversations and settle them; `@` offers the people the mention will actually reach
 - Approve, request changes, or merge — each bound to the commit you read, refused if somebody pushed since
+- One page holding everything said about it: the reviews, the plain comments, every conversation on the diff, and the remarks you have not sent
 - Set and clear labels, read a pull request's commits, see the pictures in a description
 
 **Know what is waiting**
@@ -28,6 +30,7 @@ The project page is at <https://sidler.github.io/GitHubMonitor/>.
 - Lists you define, in GitHub's own search syntax, as pull requests or issues
 - Rows that answer at a glance: checks, review state, whether it still merges, how long it has waited on *you*
 - Unread mentions, from the notifications API
+- Where a ticket stands: who it is on, the boards it sits on, and the column it is in on each
 - Charts: who is carrying what, how a repository moves over time, and how you yourself review
 
 **Stay out of the way**
@@ -67,8 +70,9 @@ your own review has been outstanding too long. Every symbol has a tooltip,
 which appears after 300 ms rather than the system's second and a half.
 
 **Sorting and grouping per list.** Last updated, date opened, type, or waiting
-longest; flat, by repository, or by type. Drafts shown or hidden. Each list
-remembers its own choices.
+longest; flat, by repository, by type, or — for issues — by board. Drafts shown
+or hidden. Each list remembers its own choices. A box over the list narrows it
+to the rows whose title holds what you type.
 
 **A detail pane** for the selected row: branch and merge state, the change
 counts, the description rendered as Markdown — folded away by default, so the
@@ -76,11 +80,14 @@ rest is not pushed off the pane — every changed file, every check with its
 result, and each reviewer with where they stand. Markdown includes tables,
 task lists, code fences with syntax highlighting, and quotes.
 
-**The diff, over the window.** Clicking a file opens every file's patch in one
-scrolling overlay with a file tree to jump by, because a diff read three words
-at a time in a 400-point pane is not read. Files are listed by path, so the
-column and the tree beside it move together. Line numbers down the side give
-each line's place in both files.
+**The diff, in a window of its own.** A double-click on a row — or the button
+on it — opens every file's patch in a review window with a file tree to jump
+by, because a diff read three words at a time in a 400-point pane is not read.
+Files are listed by path, so the column and the tree beside it move together.
+Line numbers down the side give each line's place in both files. Command-click
+several rows to open a window for each: the file lists are asked for together,
+so a handful opens about a third quicker. Type part of a path to narrow the
+tree.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="Docs/screenshots/dark/review.png">
@@ -117,6 +124,22 @@ armed, and the list and pane carry the approval straight away. "Request
 changes" opens the pull request on GitHub, where a review can be written
 against the lines.
 
+**A first pass before yours.** *First pass* has Claude Code read the diff and
+write what it would say about it. The remarks come back as your own unsent
+drafts, each on its line and under a conventional word, so every one of them is
+edited, relabelled or deleted before anything leaves the app. Point it at the
+folder your checkouts live under and it reads the code around the diff as well
+— the callers of what changed, the tests, the project's own `CLAUDE.md`. It can
+read, never run or change; a pull request whose checkout is not there is read
+from the diff alone. What it is asked for is a text box in Settings: what to
+look for, how much to say, and which language to say it in. At most eight
+remarks by default, and nothing at all is a valid answer.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="Docs/screenshots/dark/firstpass.png">
+  <img alt="Settings on the First pass tab: the folder the checkouts are kept under, and the brief Claude Code is given" src="Docs/screenshots/light/firstpass.png">
+</picture>
+
 **Remarks on the lines, gathered into one review.** The number in the gutter
 turns into a plus as the pointer passes it; what you write is kept until you
 send the review, so the author is told once rather than five times. Replies to
@@ -129,10 +152,27 @@ ones shut, with the few lines of code it was about where GitHub no longer gives
 it a place. Answer or settle from the thread itself; settling happens at once,
 an answer waits for the review.
 
+**Everything said about it, on one page.** The first entry in a review's tree
+is not a file: it is the conversation. What was said with a review, what was
+said on its own, and every conversation on the diff — grouped by file, with the
+line each belongs to, a press away from that line. Your own unsent remarks are
+listed under *Not sent yet*, so nothing is left behind in a file you turned
+away from. A remark about the whole pull request can carry a conventional word
+too.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="Docs/screenshots/dark/conversation.png">
+  <img alt="The conversation page: what was said with a review, what was said on its own, the conversations on the diff, and one remark not sent yet" src="Docs/screenshots/light/conversation.png">
+</picture>
+
 **`@` offers the people it would reach.** Not the members of the repository and
 not whoever has touched it, but GitHub's own answer to who a mention there
 actually notifies. The list appears at the caret and is driven by the keyboard:
 ↑ and ↓ choose, ⏎ inserts, escape puts it away.
+
+**Asking somebody, and asking again.** A filtered list of who the repository
+can be asked, from either sidebar. A review that was dismissed can be asked for
+again with the ↻ beside the reviewer's name, without opening a browser.
 
 **Merging.** From the pane, bound to the commit that was read, with the ways
 that repository allows and no others. What stands in the way is said rather
@@ -160,6 +200,12 @@ without leaving what you were reading.
   <source media="(prefers-color-scheme: dark)" srcset="Docs/screenshots/dark/links.png">
   <img alt="The panel over the review: the pull request and what it fixes" src="Docs/screenshots/light/links.png">
 </picture>
+
+**Where a ticket stands.** An issue's pane says what state it is in, who it is
+on, and the boards it sits on with the column it is in on each. The column can
+be changed from the pane — press it and pick — and a list of issues can be
+grouped by board beside *By repository*. A linked ticket names its board and
+column too, so a pull request says where the work it answers has got to.
 
 **Charts.** *Workload* is one repository's open pull requests per author, ready
 and draft as separate segments. *Trends* follows a repository over time. *My
@@ -372,10 +418,11 @@ popover tells you what to do.
 
 ## Configuration
 
-Settings are split into five tabs.
+Settings are split into six tabs.
 
 **Account** — the token, and the teams whose review requests count as yours
-(loadable as a checklist from your memberships).
+(loadable as a checklist from your memberships). It says what each scope buys
+and which of them the token is missing.
 
 **Lists** — the lists themselves: title, symbol, searches, what they show, and
 where each appears (window, popover, menu bar). Drag to reorder; the sidebar,
@@ -399,6 +446,13 @@ file and read back, with a confirmation naming what an import would replace.
 | Refresh interval | How often to poll, with what the last refresh cost |
 | GitHub's hourly budget | What is left of each allowance, and when it resets |
 | Launch at login | Register the app as a login item. The entry points at the app's current location, so moving it afterwards breaks it. |
+
+**First pass**
+
+| Setting | Effect |
+|---|---|
+| The code behind the diff | A folder holding your checkouts. Where the repository is found under it, a first pass reads the code as well as the diff. Looked for as `<folder>/owner/name`, then `<folder>/name`, then the folder itself. |
+| The brief | What Claude Code is asked for: what to look for, how much to say, which language. Empty means the default. |
 
 **Requests**
 
