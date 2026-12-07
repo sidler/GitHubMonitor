@@ -372,9 +372,10 @@ public final class MainWindowController: NSObject, NSWindowDelegate, NSToolbarDe
             // read; it cannot be reviewed.
             writing: item.map { item in
                 DraftWriting(
-                    add: { [controller] path, line, side, body in
+                    add: { [controller] path, line, startLine, side, body in
                         controller.addRemark(
-                            to: item, path: path, line: line, side: side, body: body
+                            to: item, path: path, line: line, startLine: startLine,
+                            side: side, body: body
                         )
                     },
                     reply: { [controller] thread, body in

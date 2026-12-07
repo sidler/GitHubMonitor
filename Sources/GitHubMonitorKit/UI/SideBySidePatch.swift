@@ -46,6 +46,8 @@ struct SideBySidePatch: View {
     /// belong to the review, not to whichever file is on screen.
     @ObservedObject var boxes: DraftBoxes
     @StateObject private var hovered = HoveredRow()
+    /// Where a block of lines starts, the same as the one-column diff.
+    @StateObject private var anchor = DraftAnchor()
     @StateObject private var expansion = Expansion()
 
     var body: some View {
@@ -132,11 +134,12 @@ struct SideBySidePatch: View {
                 DraftRemarkView(comment: comment, writing: writing, boxes: boxes)
             }
             if let place = place(of: row),
-                let box = boxes.box(
-                    at: DraftPlace(path: path, line: place.line, side: place.side)
-                ) {
+                let box = boxes.box(onLine: place.line, path: path, side: place.side) {
                 DraftEditorView(
-                    path: path, line: place.line, side: place.side,
+                    path: path, line: place.line,
+                    startLine: box.place.startLine, side: place.side,
+                    source: sourceLines(box.place.lines ?? place.line...place.line,
+                                        on: place.side),
                     writing: writing, box: box, boxes: boxes
                 )
             }
@@ -187,7 +190,15 @@ struct SideBySidePatch: View {
 
         if writing != nil, let number {
             Button {
-                boxes.open(path: path, line: number, side: side)
+                // The same gesture as the one-column diff: shift extends
+                // the last box into a block.
+                if NSEvent.modifierFlags.contains(.shift),
+                    let from = anchor.line(path: path, side: side) {
+                    boxes.extend(from: from, to: number, path: path, side: side)
+                } else {
+                    boxes.open(path: path, line: number, side: side)
+                    anchor.set(number, path: path, side: side)
+                }
             } label: {
                 Text(verbatim: PatchLines.pad(number, to: gutterDigits))
                     .font(font)
@@ -297,6 +308,22 @@ struct SideBySidePatch: View {
                     .isInsideComment(line: cell.number, side: side)
             )
         }
+    }
+
+    /// The code of these lines, for a suggestion to start from. The
+    /// cells already hold it without the diff's own marker column.
+    private func sourceLines(
+        _ wanted: ClosedRange<Int>, on side: ReviewThread.Side
+    ) -> [Int: String] {
+        var found: [Int: String] = [:]
+        for row in rows {
+            guard case .pair(let left, let right) = row.kind,
+                let cell = side == .old ? left : right,
+                let number = cell.number, wanted.contains(number)
+            else { continue }
+            found[number] = cell.text
+        }
+        return found
     }
 
     private func number(_ row: Row, side: ReviewThread.Side) -> Int? {

@@ -211,10 +211,11 @@ struct ConversationPage: View {
 
     private func draftRow(_ comment: DraftComment) -> some View {
         HStack(alignment: .top, spacing: 8) {
-            Text("Line \(comment.line)")
+            Text(comment.startLine.map { "Lines \($0)\u{2013}\(comment.line)" }
+                ?? "Line \(comment.line)")
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.secondary)
-                .frame(width: 60, alignment: .leading)
+                .frame(width: 76, alignment: .leading)
 
             VStack(alignment: .leading, spacing: 3) {
                 if comment.isSuggested {

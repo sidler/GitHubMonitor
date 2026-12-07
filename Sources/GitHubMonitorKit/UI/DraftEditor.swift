@@ -4,7 +4,9 @@ import SwiftUI
 /// How a diff writes into the review being drafted. Nil leaves it a
 /// reader, which is what it was until now.
 struct DraftWriting {
-    let add: (_ path: String, _ line: Int, _ side: ReviewThread.Side, _ body: String) -> Void
+    let add: (
+        _ path: String, _ line: Int, _ startLine: Int?, _ side: ReviewThread.Side, _ body: String
+    ) -> Void
     let reply: (_ thread: ReviewThread, _ body: String) -> Void
     let change: (_ id: UUID, _ body: String) -> Void
     let remove: (_ id: UUID) -> Void
@@ -40,20 +42,30 @@ struct DraftPlace: Hashable, Sendable {
     let path: String
     /// Nil where the box answers a conversation rather than a bare line.
     let line: Int?
+    /// The first line of the block, where the box is about more than one.
+    let startLine: Int?
     let side: ReviewThread.Side
     /// The conversation being answered, where it answers one.
     let replyTo: String?
 
-    init(path: String, line: Int, side: ReviewThread.Side) {
+    init(path: String, line: Int, startLine: Int? = nil, side: ReviewThread.Side) {
         self.path = path
         self.line = line
+        self.startLine = startLine == line ? nil : startLine
         self.side = side
         replyTo = nil
+    }
+
+    /// The lines it is about, first to last.
+    var lines: ClosedRange<Int>? {
+        guard let line else { return nil }
+        return (startLine ?? line)...line
     }
 
     init(reply thread: ReviewThread) {
         path = thread.path
         line = nil
+        startLine = nil
         side = thread.side
         replyTo = thread.id
     }
@@ -112,6 +124,19 @@ final class DraftBoxes: ObservableObject {
 
     func box(at place: DraftPlace) -> DraftTarget? { boxes[place] }
 
+    /// The box hanging on this line, whatever block it grew into.
+    ///
+    /// Looked up by the line it ends on rather than by its whole place:
+    /// a box that covers lines 12 to 18 is drawn under 18, and the row
+    /// that draws it knows its own number and nothing about where the
+    /// block began.
+    func box(onLine line: Int, path: String, side: ReviewThread.Side) -> DraftTarget? {
+        boxes.first { place, _ in
+            place.path == path && place.line == line && place.side == side
+                && place.replyTo == nil
+        }?.value
+    }
+
     /// Whether a box is open on this line of this file. The file is part
     /// of the question: line 42 of one file is not line 42 of the next.
     func isOpen(path: String, line: Int, side: ReviewThread.Side) -> Bool {
@@ -129,10 +154,35 @@ final class DraftBoxes: ObservableObject {
     /// between the two presses.
     @discardableResult
     func open(
-        path: String, line: Int, side: ReviewThread.Side,
+        path: String, line: Int, startLine: Int? = nil, side: ReviewThread.Side,
         text: String = "", editing: UUID? = nil
     ) -> DraftTarget {
-        open(DraftPlace(path: path, line: line, side: side), text: text, editing: editing)
+        open(
+            DraftPlace(path: path, line: line, startLine: startLine, side: side),
+            text: text, editing: editing
+        )
+    }
+
+    /// A box already open on one line of this file, moved to cover a
+    /// block ending at `line`.
+    ///
+    /// Moved rather than opened beside it: shift-clicking is one remark
+    /// being given its extent, and leaving the first box where it was
+    /// would turn one remark into two. Whatever was typed goes with it.
+    @discardableResult
+    func extend(
+        from anchor: Int, to line: Int, path: String, side: ReviewThread.Side
+    ) -> DraftTarget {
+        let first = min(anchor, line)
+        let last = max(anchor, line)
+        let was = DraftPlace(path: path, line: anchor, side: side)
+        let text = boxes[was]?.text ?? ""
+        let editing = boxes[was]?.editing
+        if was != DraftPlace(path: path, line: last, startLine: first, side: side) {
+            boxes[was] = nil
+        }
+        return open(path: path, line: last, startLine: first, side: side,
+                    text: text, editing: editing)
     }
 
     @discardableResult
@@ -152,6 +202,16 @@ final class DraftBoxes: ObservableObject {
         return box
     }
 
+    /// The block a box already open covers this line with, if one does.
+    func block(
+        covering line: Int, path: String, side: ReviewThread.Side
+    ) -> ClosedRange<Int>? {
+        boxes.keys.first {
+            $0.path == path && $0.side == side && $0.startLine != nil
+                && ($0.lines?.contains(line) ?? false)
+        }?.lines
+    }
+
     func shut(_ place: DraftPlace) {
         boxes[place] = nil
     }
@@ -160,6 +220,89 @@ final class DraftBoxes: ObservableObject {
     /// somewhere they will keep -- or thrown away on purpose.
     func shutAll() {
         boxes = [:]
+    }
+}
+
+/// A block of lines being drawn out with the pointer.
+///
+/// Held here rather than worked out from the drag's distance: lines
+/// wrap, so the row under the pointer is not the row the arithmetic
+/// says it is, and a block that covers the wrong lines is worse than no
+/// block at all.
+@MainActor
+final class GutterDrag: ObservableObject {
+    /// Where the press landed. Set on mouse-down, so the rows start
+    /// reporting before the pointer has gone anywhere.
+    @Published private(set) var from: Int?
+    @Published private(set) var to: Int?
+    @Published private(set) var side: ReviewThread.Side = .new
+    /// Where each line's gutter is, in the patch's own coordinates.
+    private var places: [Int: CGRect] = [:]
+
+    var isDragging: Bool { from != nil }
+
+    /// The lines under the pointer so far, or nil before the press.
+    var range: ClosedRange<Int>? {
+        guard let from else { return nil }
+        let other = to ?? from
+        return min(from, other)...max(from, other)
+    }
+
+    func began(at line: Int, side: ReviewThread.Side) {
+        from = line
+        to = line
+        self.side = side
+    }
+
+    /// Follows the pointer to whichever gutter it is over now.
+    ///
+    /// A pointer between two rows, or off the end of the file, leaves
+    /// the block where it was rather than collapsing it: letting go
+    /// outside the list should still make the block you drew.
+    func moved(to point: CGPoint) {
+        guard isDragging else { return }
+        if let found = places.first(where: { $0.value.minY <= point.y && point.y < $0.value.maxY }) {
+            to = found.key
+        }
+    }
+
+    func ended() {
+        from = nil
+        to = nil
+    }
+
+    /// Where one line's gutter is.
+    ///
+    /// Taken whenever a row offers it, not only while a drag is on. The
+    /// rows report as they are laid out, which is long before anybody
+    /// presses anything, and they do not report again on the press --
+    /// nothing about them has changed. Listening only while dragging
+    /// therefore heard nothing at all, and every drag came out one line
+    /// long. It costs a rectangle a row and no measurement of its own:
+    /// the geometry is computed either way, the guard only threw it
+    /// away.
+    func report(_ frame: CGRect, for line: Int) {
+        places[line] = frame
+    }
+}
+
+/// Where a block of lines starts.
+///
+/// Remembered per file and side rather than globally: a shift-click in
+/// one file has nothing to say about a line number in the next, and the
+/// two columns of a side-by-side diff are two files.
+@MainActor
+final class DraftAnchor: ObservableObject {
+    @Published private var lines: [String: Int] = [:]
+
+    private func key(_ path: String, _ side: ReviewThread.Side) -> String {
+        "\(side.rawValue)\u{1F}\(path)"
+    }
+
+    func line(path: String, side: ReviewThread.Side) -> Int? { lines[key(path, side)] }
+
+    func set(_ line: Int, path: String, side: ReviewThread.Side) {
+        lines[key(path, side)] = line
     }
 }
 
@@ -206,6 +349,11 @@ struct DraftRemarkView: View {
                     // read, and the row is the last place to say so.
                     Text(comment.isSuggested ? "Suggested \u{2014} not read yet" : "Not sent yet")
                         .font(.caption.weight(.medium))
+                    if let first = comment.startLine {
+                        Text("lines \(first)\u{2013}\(comment.line)")
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
                     Spacer(minLength: 0)
 
                     Button("Edit") {
@@ -240,7 +388,13 @@ struct DraftRemarkView: View {
 struct DraftEditorView: View {
     let path: String
     let line: Int
+    /// The first line of the block this box is about, where it is about
+    /// more than one.
+    var startLine: Int?
     let side: ReviewThread.Side
+    /// The lines of the file as the diff holds them, for a suggestion to
+    /// start from. Empty where the box has nothing to copy.
+    var source: [Int: String] = [:]
     /// The conversation being answered, where there is one. A reply
     /// names its thread and nothing else; the file and line go with it
     /// only so the draft can draw it in the right place.
@@ -265,6 +419,27 @@ struct DraftEditorView: View {
                 .frame(width: 4)
 
             VStack(alignment: .leading, spacing: 4) {
+                if startLine != nil || canSuggest {
+                    HStack(spacing: 8) {
+                        if let startLine {
+                            Text("Lines \(startLine)\u{2013}\(line)")
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                        }
+                        if canSuggest {
+                            Button(action: suggest) {
+                                Label("Suggest", systemImage: "text.insert")
+                            }
+                            .buttonStyle(.accessoryBar)
+                            .controlSize(.small)
+                            .help(Suggestion.isIn(box.text)
+                                ? "Add another suggestion from these lines"
+                                : "Copy these lines in as a change the author can take with one press")
+                        }
+                        Spacer(minLength: 0)
+                    }
+                }
+
                 // Above the box, not below it: the word comes first in
                 // the remark and first in the writing of one.
                 ConventionalCommentBar(text: $box.text, caret: caret)
@@ -342,6 +517,32 @@ struct DraftEditorView: View {
         )
     }
 
+    /// Whether these lines can be offered as a change.
+    ///
+    /// Only the right-hand side, and only where the diff handed this box
+    /// the lines to copy: a suggestion is the code as it would be, and
+    /// one made up rather than copied is a suggestion to replace lines
+    /// with lines nobody has seen.
+    private var canSuggest: Bool {
+        guard thread == nil, Suggestion.isPossible(on: side) else { return false }
+        return lines.allSatisfy { source[$0] != nil }
+    }
+
+    private var lines: ClosedRange<Int> { (startLine ?? line)...line }
+
+    /// Writes the lines this box is about into it, fenced.
+    ///
+    /// At the end rather than at the caret: a suggestion is a block, and
+    /// a block dropped into the middle of a sentence splits the sentence
+    /// -- while what people write is the sentence first and the change
+    /// after it.
+    private func suggest() {
+        let block = Suggestion.block(from: lines.compactMap { source[$0] })
+        let written = box.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        box.text = written.isEmpty ? block + "\n" : written + "\n\n" + block + "\n"
+        caret.wanted = NSRange(location: (box.text as NSString).length, length: 0)
+    }
+
     private var label: String {
         if box.editing != nil { return "Save" }
         return thread == nil ? "Add" : "Reply"
@@ -354,7 +555,7 @@ struct DraftEditorView: View {
         } else if let thread {
             writing.reply(thread, box.text)
         } else {
-            writing.add(path, line, side, box.text)
+            writing.add(path, line, startLine, side, box.text)
         }
         boxes.shut(box.place)
     }

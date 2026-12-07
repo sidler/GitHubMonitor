@@ -1961,8 +1961,8 @@ public final class RefreshController {
     /// remark as it is written would notify the author five times about
     /// one reading.
     public func addRemark(
-        to item: PullRequestItem, path: String, line: Int, side: ReviewThread.Side,
-        body: String, suggested: Bool = false
+        to item: PullRequestItem, path: String, line: Int, startLine: Int? = nil,
+        side: ReviewThread.Side, body: String, suggested: Bool = false
     ) {
         let written = body.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !written.isEmpty else { return }
@@ -1975,7 +1975,8 @@ public final class RefreshController {
             ?? ReviewDraft(pullRequestID: item.id, commit: item.headCommit)
         draft.add(
             DraftComment(
-                path: path, line: line, side: side, body: written, suggested: suggested
+                path: path, line: line, startLine: startLine, side: side,
+                body: written, suggested: suggested
             )
         )
         keep(draft)

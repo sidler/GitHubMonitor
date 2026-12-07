@@ -7,6 +7,13 @@ public struct DraftComment: Identifiable, Hashable, Sendable, Codable {
     /// The line in the file its side names, which is what GitHub wants
     /// when the review is finally sent.
     public let line: Int
+    /// The first line of the block, where the remark is about more than
+    /// one. Nil for a remark about a single line, which is most of them.
+    ///
+    /// GitHub anchors a block at its last line and carries the first as
+    /// `startLine`, so `line` means the same thing either way and
+    /// everything that places a remark keeps working unchanged.
+    public let startLine: Int?
     public let side: ReviewThread.Side
     /// The conversation this answers, where it answers one.
     ///
@@ -30,6 +37,9 @@ public struct DraftComment: Identifiable, Hashable, Sendable, Codable {
     public let suggested: Bool?
 
     public var isReply: Bool { replyTo != nil }
+    /// The lines it is about, first to last.
+    public var lines: ClosedRange<Int> { (startLine ?? line)...line }
+    public var isBlock: Bool { startLine != nil }
     /// Said in the row the remark is drawn in, so nothing goes out that
     /// somebody has not read.
     public var isSuggested: Bool { suggested == true }
@@ -38,6 +48,7 @@ public struct DraftComment: Identifiable, Hashable, Sendable, Codable {
         id: UUID = UUID(),
         path: String,
         line: Int,
+        startLine: Int? = nil,
         side: ReviewThread.Side = .new,
         replyTo: String? = nil,
         body: String,
@@ -47,6 +58,10 @@ public struct DraftComment: Identifiable, Hashable, Sendable, Codable {
         self.id = id
         self.path = path
         self.line = line
+        // A block of one is a line, said one way rather than two: every
+        // reader of this would otherwise have to ask whether a start
+        // that equals the end means a block or not.
+        self.startLine = startLine == line ? nil : startLine
         self.side = side
         self.replyTo = replyTo
         self.body = body

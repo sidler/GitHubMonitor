@@ -186,12 +186,25 @@ public enum ApprovalQuery {
     /// everything, the old one for a remark on a line that was removed.
     public static func threads(from comments: [DraftComment]) -> [[String: Any]] {
         comments.map { comment in
-            [
+            let side = comment.side == .old ? "LEFT" : "RIGHT"
+            var thread: [String: Any] = [
                 "path": comment.path,
                 "line": comment.line,
-                "side": comment.side == .old ? "LEFT" : "RIGHT",
+                "side": side,
                 "body": comment.body,
             ]
+            // A block is anchored at its last line and carries its first
+            // as `startLine`, which is GitHub's own shape -- so a remark
+            // about one line and a remark about twenty differ by two
+            // keys and nothing else. `startSide` goes with it: GitHub
+            // takes a block that begins on one side and ends on the
+            // other, and omitting it on a block is an error rather than
+            // a default.
+            if let first = comment.startLine {
+                thread["startLine"] = first
+                thread["startSide"] = side
+            }
+            return thread
         }
     }
 

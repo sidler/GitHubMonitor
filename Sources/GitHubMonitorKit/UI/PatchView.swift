@@ -920,6 +920,13 @@ struct PatchLines: View {
     /// belong to the review, not to whichever file is on screen.
     @ObservedObject var boxes: DraftBoxes
     @StateObject private var hovered = HoveredRow()
+    /// The block being drawn out with the pointer, if one is.
+    @StateObject private var drag = GutterDrag()
+    /// The line a plain click last opened a box on, so a shift-click can
+    /// reach a block too long to drag: a drag does not scroll, on any
+    /// pointing device, so a block taller than the window has no other
+    /// way to be made.
+    @StateObject private var anchor = DraftAnchor()
     @StateObject private var expansion = Expansion()
 
     /// Where the patch is silent, if the file is here to say.
@@ -1039,6 +1046,7 @@ struct PatchLines: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .coordinateSpace(.named(Self.space))
         // What was pressed before the file was here, carried out now that
         // it is. Without this the first press only fetched, and a second
         // was needed to open what had already arrived.
@@ -1157,11 +1165,12 @@ struct PatchLines: View {
                 DraftRemarkView(comment: comment, writing: writing, boxes: boxes)
             }
             if let place = Self.addable(line.number),
-                let box = boxes.box(
-                    at: DraftPlace(path: path, line: place.line, side: place.side)
-                ) {
+                let box = boxes.box(onLine: place.line, path: path, side: place.side) {
                 DraftEditorView(
-                    path: path, line: place.line, side: place.side,
+                    path: path, line: place.line,
+                    startLine: box.place.startLine, side: place.side,
+                    source: sourceLines(box.place.lines ?? place.line...place.line,
+                                        on: place.side),
                     writing: writing, box: box, boxes: boxes
                 )
             }
@@ -1207,6 +1216,27 @@ struct PatchLines: View {
     /// the right-hand side; a line that was only removed is the other
     /// one. A row with neither -- a hunk header, a note -- is not a line
     /// anybody can say anything about.
+    /// The code of these lines, as the diff holds it.
+    ///
+    /// Without the marker a patch puts in front of every line: that
+    /// column belongs to the diff, not to the file, and a suggestion
+    /// carrying it would offer to add a `+` to the author's source.
+    ///
+    /// Only the lines asked for, so a box open on three lines of a file
+    /// of nine hundred copies three.
+    private func sourceLines(
+        _ wanted: ClosedRange<Int>, on side: ReviewThread.Side
+    ) -> [Int: String] {
+        var found: [Int: String] = [:]
+        for line in lines {
+            guard let number = side == .old ? line.number.old : line.number.new,
+                wanted.contains(number)
+            else { continue }
+            found[number] = DiffWords.split(line.text, emphasis: []).body
+        }
+        return found
+    }
+
     static func addable(_ number: DiffLineNumber) -> (line: Int, side: ReviewThread.Side)? {
         if let new = number.new { return (new, .new) }
         if let old = number.old { return (old, .old) }
@@ -1280,40 +1310,127 @@ struct PatchLines: View {
     private func gutterButton(
         _ line: PatchLine, digits: Int, place: (line: Int, side: ReviewThread.Side)
     ) -> some View {
-        let isHere = hovered.holds("\(line.id)")
-        return Button {
-            boxes.open(path: path, line: place.line, side: place.side)
-        } label: {
-            Text(
-                verbatim: Self.pad(line.number.old, to: digits) + " "
-                    + Self.pad(line.number.new, to: digits)
-            )
-            .font(.system(size: fontSize).monospaced())
-            .foregroundStyle(Color(nsColor: .tertiaryLabelColor))
-            // The numbers step aside rather than being replaced, so the
-            // code beside them does not shift by a character as the
-            // pointer passes.
-            .opacity(isHere ? 0 : 1)
-            .overlay(alignment: .trailing) {
-                if isHere {
-                    // Filled rather than drawn: a plus in the same grey
-                    // as the numbers it stands among is something you
-                    // find only if you already knew it was there.
-                    Image(systemName: "plus")
-                        .font(.system(size: max(8, fontSize - 3), weight: .bold))
-                        .foregroundStyle(.white)
-                        .frame(width: fontSize + 5, height: fontSize + 5)
-                        .background(Ink.blue, in: RoundedRectangle(cornerRadius: 3))
-                }
+        let block = self.block(covering: place.line, on: place.side)
+        let isHere = hovered.holds("\(line.id)") || block != nil
+        return Text(
+            verbatim: Self.pad(line.number.old, to: digits) + " "
+                + Self.pad(line.number.new, to: digits)
+        )
+        .font(.system(size: fontSize).monospaced())
+        .foregroundStyle(Color(nsColor: .tertiaryLabelColor))
+        // The numbers step aside rather than being replaced, so the
+        // code beside them does not shift by a character as the
+        // pointer passes.
+        .opacity(isHere ? 0 : 1)
+        .overlay(alignment: .trailing) {
+            if let block {
+                // The block, as a bar down the gutter with a plus at
+                // each end: what is drawn is what the remark will cover,
+                // so there is nothing to count off against the numbers.
+                marker(place.line, in: block)
+            } else if isHere {
+                // Filled rather than drawn: a plus in the same grey
+                // as the numbers it stands among is something you
+                // find only if you already knew it was there.
+                plus
             }
-            .padding(.leading, 12)
-            .padding(.trailing, 8)
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .padding(.leading, 12)
+        .padding(.trailing, 8)
+        .contentShape(Rectangle())
         .pointerStyle(.link)
         .onHover { hovered.set("\(line.id)", $0) }
-        .help("Write a remark about this line")
+        .help("Write a remark about this line \u{2014} drag, or shift-click another, "
+            + "to cover a block")
+        // Reported only while a drag is on, so a diff nobody is
+        // dragging in measures nothing.
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: {
+            drag.report($0, for: place.line)
+        }
+        // A press rather than a button: the same gesture has to serve a
+        // click and a drag, and a Button would swallow the drag before
+        // it had gone anywhere. Mouse-down starts it, so the rows are
+        // already reporting by the time the pointer moves.
+        .gesture(
+            DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.space))
+                .onChanged { gesture in
+                    if !drag.isDragging { drag.began(at: place.line, side: place.side) }
+                    drag.moved(to: gesture.location)
+                }
+                .onEnded { _ in
+                    defer { drag.ended() }
+                    guard let range = drag.range else { return }
+                    if range.lowerBound != range.upperBound {
+                        boxes.extend(
+                            from: range.lowerBound, to: range.upperBound,
+                            path: path, side: place.side
+                        )
+                        anchor.set(range.lowerBound, path: path, side: place.side)
+                    } else if NSEvent.modifierFlags.contains(.shift),
+                        let from = anchor.line(path: path, side: place.side) {
+                        // The second way to the same block, for one
+                        // longer than the window and for anybody who
+                        // would rather not hold a button down.
+                        boxes.extend(from: from, to: place.line, path: path, side: place.side)
+                    } else {
+                        boxes.open(path: path, line: place.line, side: place.side)
+                        anchor.set(place.line, path: path, side: place.side)
+                    }
+                }
+        )
+    }
+
+    /// The name the patch's own coordinates go by, so a drag that began
+    /// on one row can say which row it is over now.
+    nonisolated static let space = "patch"
+
+    /// The block this line belongs to: the one being dragged out, or the
+    /// one a box is already open on.
+    ///
+    /// Both, because the mark should not vanish the moment the pointer
+    /// is let go -- the box below says the lines in words, and the
+    /// gutter says the same thing in the place you were just looking.
+    private func block(covering line: Int, on side: ReviewThread.Side) -> ClosedRange<Int>? {
+        if drag.isDragging, drag.side == side, let range = drag.range, range.contains(line) {
+            return range
+        }
+        return boxes.block(covering: line, path: path, side: side)
+    }
+
+    private var plus: some View {
+        Image(systemName: "plus")
+            .font(.system(size: max(8, fontSize - 3), weight: .bold))
+            .foregroundStyle(.white)
+            .frame(width: fontSize + 5, height: fontSize + 5)
+            .background(Ink.blue, in: RoundedRectangle(cornerRadius: 3))
+    }
+
+    /// A plus at each end of the block and a bar joining them.
+    ///
+    /// Square where the bar carries on and rounded where it stops, so a
+    /// block of twelve lines reads as one thing rather than as twelve
+    /// marks that happen to be in a row.
+    private func marker(_ line: Int, in block: ClosedRange<Int>) -> some View {
+        let isEnd = line == block.lowerBound || line == block.upperBound
+        return ZStack {
+            Rectangle()
+                .fill(Ink.blue)
+                .frame(width: fontSize + 5)
+                .clipShape(
+                    .rect(
+                        topLeadingRadius: line == block.lowerBound ? 3 : 0,
+                        bottomLeadingRadius: line == block.upperBound ? 3 : 0,
+                        bottomTrailingRadius: line == block.upperBound ? 3 : 0,
+                        topTrailingRadius: line == block.lowerBound ? 3 : 0
+                    )
+                )
+            if isEnd {
+                Image(systemName: "plus")
+                    .font(.system(size: max(8, fontSize - 3), weight: .bold))
+                    .foregroundStyle(.white)
+            }
+        }
+        .frame(width: fontSize + 5)
     }
 
     private func gutter(_ number: DiffLineNumber, digits: Int) -> some View {
