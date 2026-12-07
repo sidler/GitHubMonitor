@@ -60,14 +60,16 @@ struct FirstPassButton: View {
         if run.isRunning { return "Reading\u{2026}" }
         if run.failure != nil { return "First pass failed" }
         guard let proposed = run.proposed else { return "First pass" }
-        if proposed == 0 { return "Nothing to say" }
-        return proposed == 1 ? "1 remark" : "\(proposed) remarks"
+        // How many it proposed is not said here. A button that counts
+        // is a count that was true once: the remarks go into the review
+        // and are sent, or thrown away, and the button has no way to
+        // know. The header's own counter reads the review itself.
+        return proposed == 0 ? "Nothing to say" : "First pass"
     }
 
     private var symbol: String {
         if run.failure != nil { return "exclamationmark.triangle" }
-        guard let proposed = run.proposed else { return "sparkles" }
-        return proposed == 0 ? "checkmark" : "sparkles"
+        return run.proposed == 0 ? "checkmark" : "sparkles"
     }
 
     private var colour: Color {

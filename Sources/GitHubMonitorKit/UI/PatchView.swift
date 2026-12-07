@@ -243,6 +243,14 @@ struct DiffOverlay: View {
         return viewed.count(of: files) > 0
     }
 
+    /// What everything in the bar is set in.
+    ///
+    /// Measured rather than chosen: a button at the regular control size
+    /// is 13 points, which is `.body`. The counts were `.caption` at 10
+    /// and the pager `.callout` at 12, so a bar of four sizes read as
+    /// three bars standing next to each other.
+    static let barFont = Font.body
+
     private var header: some View {
         HStack(spacing: 10) {
             // No headline saying how many files there are. The number is
@@ -255,7 +263,7 @@ struct DiffOverlay: View {
             // the one it is measured out of.
             if showsViewedCount, let viewed {
                 Text("\(viewed.count(of: files)) of \(files.count) viewed")
-                    .font(.caption)
+                    .font(Self.barFont)
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
                     .lineLimit(1)
@@ -276,6 +284,7 @@ struct DiffOverlay: View {
 
             if additions > 0 {
                 Text(verbatim: "+\(additions)")
+                    .font(Self.barFont)
                     .foregroundStyle(Ink.green)
                     .monospacedDigit()
                     .lineLimit(1)
@@ -283,18 +292,16 @@ struct DiffOverlay: View {
             }
             if deletions > 0 {
                 Text(verbatim: "\u{2212}\(deletions)")
+                    .font(Self.barFont)
                     .foregroundStyle(Ink.red)
                     .monospacedDigit()
                     .lineLimit(1)
                     .fixedSize()
             }
 
-            if let subject {
-                Divider().frame(height: 14)
-                // Beside the counts rather than beside Done: it belongs to
-                // what is being read, not to the controls for leaving.
-                LinkedSubjectButton(subject: subject)
-            }
+            // No issue here any more. The pull request's own title says
+            // it above this bar, the details strip says it again, and
+            // the header is where the room runs out first.
 
             Spacer(minLength: 12)
 
@@ -342,6 +349,8 @@ struct DiffOverlay: View {
                 )
                 Divider().frame(height: 14)
             }
+
+            unsentCount
 
             if let review {
                 reviewControls(review)
@@ -408,7 +417,7 @@ struct DiffOverlay: View {
             // window does: wrapped over two it read as two numbers
             // rather than as a place in a sequence.
             Text(verbatim: "\(at.at) of \(at.of)")
-                .font(.callout.weight(.semibold))
+                .font(Self.barFont.weight(.semibold))
                 .monospacedDigit()
                 .lineLimit(1)
                 .fixedSize()
@@ -434,7 +443,7 @@ struct DiffOverlay: View {
             // Nothing was written; say why, and leave the button usable.
             Label(message, systemImage: "exclamationmark.triangle.fill")
                 .foregroundStyle(Ink.orange)
-                .font(.caption)
+                .font(Self.barFont)
                 .lineLimit(2)
                 .frame(maxWidth: 320, alignment: .trailing)
         }
@@ -443,17 +452,17 @@ struct DiffOverlay: View {
             // GitHub refuses it, so the button would be a button that never
             // works. Saying why is more use than a disabled control.
             Text("Your own pull request")
-                .font(.caption)
+                .font(Self.barFont)
                 .foregroundStyle(.secondary)
         } else if review.viewerState == .approved {
             Label("Approved", systemImage: "checkmark.seal.fill")
                 .foregroundStyle(Ink.green)
-                .font(.caption)
+                .font(Self.barFont)
         } else {
             if review.viewerState == .changesRequested {
                 // The button still works, and this says what it will undo.
                 Text("You asked for changes")
-                    .font(.caption)
+                    .font(Self.barFont)
                     .foregroundStyle(Ink.orange)
             }
 
@@ -487,20 +496,32 @@ struct DiffOverlay: View {
                     : "Opens the pull request on GitHub, where a review can be written against the lines"
             )
 
-            Button(approveLabel(review)) { press(review, .approve) }
+            Button("Approve") { press(review, .approve) }
                 .disabled(review.isBusy)
         }
     }
 
-    /// What the approve button says, which is the one place the count of
-    /// unsent remarks has to be impossible to miss: pressing it sends
-    /// them, and somebody who has forgotten they wrote three would
-    /// otherwise find that out afterwards.
-    private func approveLabel(_ review: ReviewActions) -> String {
-        switch review.remarks {
-        case 0: "Approve"
-        case 1: "Approve with 1 remark"
-        default: "Approve with \(review.remarks) remarks"
+    /// What this review is holding, beside the buttons that send it.
+    ///
+    /// Beside them rather than on them: a count on a label is a count
+    /// that was true once -- it moved as the buttons appeared and went,
+    /// and only one of the three carried it. Here it is read off the
+    /// review itself, so it falls to nothing the moment the review goes
+    /// out. Next to the buttons because pressing one sends what it
+    /// counts, and somebody who has forgotten they wrote three should
+    /// not find that out afterwards.
+    @ViewBuilder
+    private var unsentCount: some View {
+        if let unsent = draft?.comments.count, unsent > 0 {
+            Label(
+                unsent == 1 ? "1 unsent" : "\(unsent) unsent",
+                systemImage: "pencil.line"
+            )
+            .font(Self.barFont)
+            .foregroundStyle(Ink.purple)
+            .lineLimit(1)
+            .fixedSize()
+            .help("Remarks written on lines of this diff and not sent yet")
         }
     }
 
