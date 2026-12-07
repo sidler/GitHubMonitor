@@ -26,9 +26,12 @@ public final class MainWindowController: NSObject, NSWindowDelegate, NSToolbarDe
 
     /// Whether a recalculation of the detail pane's ceiling is already
     /// waiting for the drag to end. Every step of a drag asks for one.
-    private var isCapScheduled = false
 
     private var inspectorItem: NSSplitViewItem?
+    /// Keeps the detail pane's ceiling from being set from a width that
+    /// is still moving. See `InspectorCapSettler`.
+    /// The pending ceiling pass, cancelled by the next resize.
+    private var capWork: DispatchWorkItem?
     private var contentController: NSViewController?
     /// The windows diffs are read in, one per pull request.
     private(set) lazy var reviewWindows: ReviewWindows = {
@@ -58,6 +61,20 @@ public final class MainWindowController: NSObject, NSWindowDelegate, NSToolbarDe
         self.controller = controller
         super.init()
     }
+
+    /// The split view, for the test that records what the panes do when
+    /// the detail pane is first opened. Reached rather than modelled:
+    /// the jitter is AppKit's layout answering AppKit's notifications,
+    /// and a model of that was wrong three times running.
+    var splitViewForTesting: NSSplitView? { splitViewController?.splitView }
+
+    /// Puts the detail pane up as a click would, without waiting on the
+    /// observation that normally carries the news. The recording is
+    /// about what the panes do once it is added, not about how the news
+    /// travels.
+    func openInspectorForTesting() { syncInspector() }
+
+    var windowForTesting: NSWindow? { window }
 
     public func show(selecting tab: MainWindowTab? = nil) {
         switch tab {
@@ -535,35 +552,65 @@ public final class MainWindowController: NSObject, NSWindowDelegate, NSToolbarDe
             object: splitViewController?.splitView
         )
         syncSidebarCollapse()
+        scheduleInspectorCap()
     }
 
     @objc private func splitViewDidResize(_ notification: Notification) {
+        tracePanes()
         syncSidebarCollapse()
         scheduleInspectorCap()
     }
 
-    /// Works the ceiling out again once the pointer has been let go.
+    /// Development aid: every layout of the columns, with the moment it
+    /// happened, so what the panes do while a detail pane opens can be
+    /// read back instead of guessed at. `--trace-panes`.
+    private func tracePanes() {
+        guard tracesPanes, let split = splitViewController else { return }
+        let widths = split.splitView.arrangedSubviews
+            .map { String(Int($0.frame.width.rounded())) }
+            .joined(separator: ",")
+        let since = Date().timeIntervalSince(Self.started)
+        FileHandle.standardError.write(
+            Data(String(format: "PANES %7.3f %@\n", since, widths).utf8)
+        )
+    }
+
+    private let tracesPanes = ProcessInfo.processInfo.environment["GHM_TRACE_PANES"] != nil
+        || ProcessInfo.processInfo.arguments.contains("--trace-panes")
+    private nonisolated(unsafe) static let started = Date()
+
+    /// Works the ceiling out once the window has stopped moving.
     ///
-    /// Not now: this is called from inside AppKit's own drag tracking, and
-    /// a constraint changed there left the list column drawn in the wrong
-    /// place -- white down one side, under the detail pane on the other.
-    /// The run loop is in a tracking mode for as long as the button is
-    /// down, so asking for the default mode is asking for afterwards.
+    /// Delayed, and the delay is the whole point. Raising the ceiling
+    /// lets the detail pane take back width it was clamped out of, and
+    /// it takes that width from the list column -- so a ceiling raised
+    /// on every frame of a resize is a list column that steps backwards
+    /// on every frame. Recorded: the column bounced between 438 and 446
+    /// points through the whole of the window's growth to 1180, which is
+    /// the flicker you see the first time a detail pane is opened.
     ///
-    /// Nothing is lost by waiting. What the ceiling is made of -- the
-    /// window's width and the sidebar's -- cannot change while the
-    /// detail pane's own divider is being dragged.
+    /// Each resize cancels the last request, so a run of them costs one
+    /// pass at the end rather than one apiece. It also keeps this out of
+    /// AppKit's own drag tracking, which is what the delay was first
+    /// for: a constraint changed there left the list column drawn in the
+    /// wrong place, white down one side and under the detail pane on the
+    /// other.
     private func scheduleInspectorCap() {
-        guard !isCapScheduled else { return }
-        isCapScheduled = true
-        RunLoop.main.perform(inModes: [.default]) { [weak self] in
+        capWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in
             MainActor.assumeIsolated {
-                guard let self else { return }
-                self.isCapScheduled = false
-                self.capInspectorWidth()
+                self?.capWork = nil
+                self?.capInspectorWidth()
             }
         }
+        capWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.capDelay, execute: work)
     }
+
+    /// Long enough to outlast a frame of AppKit's resize animation,
+    /// short enough that letting go of a divider and seeing the ceiling
+    /// move are the same moment.
+    private static let capDelay: TimeInterval = 0.08
 
     /// How wide the detail pane may be drawn before it would start taking
     /// room from the sidebar.
@@ -588,14 +635,15 @@ public final class MainWindowController: NSObject, NSWindowDelegate, NSToolbarDe
     /// of the middle of a drag.
     private func capInspectorWidth() {
         guard let inspectorItem, let split = splitViewController else { return }
-        let sidebarWidth: CGFloat = sidebarItem.map { item in
-            guard !item.isCollapsed else { return 0 }
-            // Before the first layout the view has no width yet, and a
-            // zero there would hand the detail pane the sidebar's room as
-            // though it were free.
-            let drawn = item.viewController.view.frame.width
-            return drawn > 0 ? drawn : item.minimumThickness
-        } ?? 0
+        // Nil where the sidebar is there but has not been drawn yet, so
+        // the ceiling waits for a real number rather than standing a
+        // minimum in for one.
+        let sidebarWidth: CGFloat? = {
+            guard let sidebarItem else { return 0 }
+            guard !sidebarItem.isCollapsed else { return 0 }
+            let drawn = sidebarItem.viewController.view.frame.width
+            return drawn > 0 ? drawn : nil
+        }()
         let dividers = split.splitView.dividerThickness * CGFloat(max(0, split.splitViewItems.count - 1))
         // How small the list column can really be, which is not the same
         // as the number set on it: its own contents -- the counts along
@@ -605,11 +653,21 @@ public final class MainWindowController: NSObject, NSWindowDelegate, NSToolbarDe
         // it. The column publishes that width because its hosting
         // controller is set to report its minimum size.
         let listFloor = max(Self.listMinimumWidth, contentController?.view.fittingSize.width ?? 0)
-        let room = split.splitView.bounds.width - dividers - sidebarWidth - listFloor
-        // Never below its own floor: if the window is too narrow for all
-        // three at once, that is a fight between the minimums and not
-        // something a ceiling should join in on.
-        let ceiling = max(inspectorItem.minimumThickness, room)
+        guard
+            let ceiling = InspectorCap.ceiling(
+                splitWidth: split.splitView.bounds.width,
+                sidebarWidth: sidebarWidth,
+                listFloor: listFloor,
+                dividers: dividers,
+                minimum: inspectorItem.minimumThickness
+            )
+        else {
+            // Nothing drawn yet. Asked for again rather than left: a
+            // ceiling nobody ever set is a detail pane that can be
+            // dragged through the sidebar.
+            scheduleInspectorCap()
+            return
+        }
         // Only on a change. Setting this lays the split view out again,
         // which is what called this in the first place.
         if inspectorItem.maximumThickness != ceiling {
@@ -956,10 +1014,19 @@ public final class MainWindowController: NSObject, NSWindowDelegate, NSToolbarDe
         // state the rest of the code knows nothing about. The drag stops
         // where the content column needs the room instead.
         newItem.canCollapse = false
+        // Room first, pane second. The other way round -- which is how
+        // this was written -- left the three columns squeezed into a
+        // window too narrow for them for as long as it took to widen,
+        // and AppKit takes that shortfall out of the sidebar whatever
+        // its holding priority says. Recorded: the sidebar gave up
+        // eight points, grew a scroll bar, and took them back when the
+        // window arrived. That is the flicker, and it is only ever the
+        // first time, because afterwards the window is already wide
+        // enough and nothing has to be widened.
+        ensureRoomForInspector()
         split.addSplitViewItem(newItem)
         inspectorItem = newItem
         syncInspectorSeparator()
-        ensureRoomForInspector()
         capInspectorWidth()
     }
 
@@ -992,7 +1059,11 @@ public final class MainWindowController: NSObject, NSWindowDelegate, NSToolbarDe
         if frame.maxX > available.maxX {
             frame.origin.x = max(available.minX, available.maxX - frame.width)
         }
-        window.setFrame(frame, display: true, animate: true)
+        // Not animated. The pane is added the moment this returns, and
+        // an animation returns before the window has arrived -- so the
+        // pane would still be built into a window that is only part of
+        // the way there. One step, then the pane.
+        window.setFrame(frame, display: true)
     }
 
     private static let widthWithInspector: CGFloat = 1180
