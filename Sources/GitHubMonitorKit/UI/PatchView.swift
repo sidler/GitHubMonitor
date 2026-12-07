@@ -662,110 +662,28 @@ struct DiffOverlay: View {
     @ViewBuilder
     private func fileHeader(_ file: ChangedFile) -> some View {
         if file.isConversation {
-            conversationHeader
+            ConversationHeader()
         } else {
             changedFileHeader(file)
         }
     }
 
-    /// The conversation's own header. No tick, no change symbol, no link
-    /// to a file's diff on GitHub: none of the three is about anything
-    /// here, and a checkbox beside it would offer to mark a conversation
-    /// as read, which is not a thing this app knows how to remember.
-    private var conversationHeader: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 8) {
-                Image(systemName: "bubble.left.and.bubble.right")
-                    .foregroundStyle(.secondary)
-                Text("Conversation")
-                    .font(.callout.weight(.medium))
-                Text("about the pull request, not its lines")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                Spacer(minLength: 8)
-            }
-            .padding(.horizontal, 12)
-            .frame(height: Self.headerHeight)
-
-            Divider()
-        }
-        .background(.background)
-    }
-
-    /// Every file's header is this tall, whatever it happens to carry.
-    ///
-    /// It used to be as tall as its tallest button, and which buttons a
-    /// file gets depends on the file: an added or removed file has no
-    /// gaps to open, so it loses the one that expands them, and a bare
-    /// symbol is shorter than a button drawn round one. The tick then
-    /// sat a few points higher or lower from file to file, and ticking
-    /// a diff off meant aiming at each row instead of clicking straight
-    /// down a column.
-    private static let headerHeight: CGFloat = 34
-
     private func changedFileHeader(_ file: ChangedFile) -> some View {
-        let state = viewed?.state(file.path) ?? .unviewed
-        return VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 8) {
-                if let viewed {
-                    Button { tick(file, viewed) } label: {
-                        Image(systemName: state.symbolName)
-                            .foregroundStyle(tint(for: state))
-                            .contentShape(Rectangle())
+        ChangedFileHeader(
+            file: file,
+            state: viewed?.state(file.path) ?? .unviewed,
+            tick: viewed.map { viewed in { tick(file, viewed) } },
+            isWhole: whole.holds(file.path),
+            expand: file.canExpand && expanding != nil
+                ? {
+                    if let blob = file.blob, !whole.holds(file.path) {
+                        expanding?.fetch(blob)
                     }
-                    .buttonStyle(.plain)
-                    .pointerStyle(.link)
-                    .help(state.label)
+                    whole.toggle(file.path)
                 }
-
-                Image(systemName: file.change.symbolName)
-                    .foregroundStyle(.secondary)
-                    .help(file.change.label)
-                // The whole path here, where there is room for it: the list
-                // beside it has to cut it down to the last two parts.
-                Text(file.path)
-                    .font(.callout.weight(.medium))
-                    .lineLimit(1)
-                    .truncationMode(.head)
-                    .textSelection(.enabled)
-
-                // Only where there is something between the hunks to
-                // show. An added file is all additions and has no
-                // unchanged line in it to go and get.
-                if file.canExpand, expanding != nil {
-                    Button {
-                        if let blob = file.blob, !whole.holds(file.path) {
-                            expanding?.fetch(blob)
-                        }
-                        whole.toggle(file.path)
-                    } label: {
-                        Image(systemName: whole.holds(file.path)
-                            ? "arrow.down.right.and.arrow.up.left"
-                            : "arrow.up.left.and.arrow.down.right")
-                    }
-                    .buttonStyle(.accessoryBar)
-                    .help(whole.holds(file.path)
-                        ? "Back to the changed lines"
-                        : "Show the whole file")
-                }
-
-                if let url = file.url(pullRequest: pullRequest) {
-                    Button { NSWorkspace.shared.open(url) } label: {
-                        Image(systemName: "arrow.up.forward.square")
-                    }
-                    .buttonStyle(.accessoryBar)
-                    .help("Open this file's diff on GitHub")
-                }
-
-                Spacer(minLength: 8)
-            }
-            .padding(.horizontal, 12)
-            .frame(height: Self.headerHeight)
-
-            Divider()
-        }
-        .background(.background)
+                : nil,
+            url: file.url(pullRequest: pullRequest)
+        )
     }
 
     /// The conversations, under the names this diff knows the files by.
@@ -937,17 +855,6 @@ struct DiffOverlay: View {
     }
 }
 
-extension DiffOverlay {
-    fileprivate func tint(for state: FileViewedState) -> Color {
-        switch state {
-        case .unviewed: Ink.gray
-        case .viewed: Ink.green
-        // The one that needs reading again, and the only one drawn in a
-        // colour that asks for attention.
-        case .dismissed: Ink.orange
-        }
-    }
-}
 
 /// What the overlay may do with the ticks beside its files.
 ///
