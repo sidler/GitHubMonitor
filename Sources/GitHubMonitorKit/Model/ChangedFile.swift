@@ -209,22 +209,33 @@ public enum DiffNavigation {
         return files[index + 1].path
     }
 
-    /// Where to leave the scroll when `ticked` is ticked off while `showing`
-    /// is the file at the top of the column, or nil to leave it alone.
+    /// Where to leave the scroll when `ticked` is ticked off, or nil to
+    /// leave it alone.
     ///
-    /// Nil for everything except folding away the file being read. Ticking
-    /// something further down in passing, or unfolding one, should not move
-    /// the page -- a jump nobody asked for is its own kind of lost place.
+    /// Every tick moves, and it moves to the next file still open. That
+    /// is what makes ticking a diff off a column of clicks rather than
+    /// forty separate aims: a header is pinned to the top of the view or
+    /// sitting under the last line of the file above it, and which of
+    /// the two it is depends on how long that file was. Bringing the
+    /// next open file up puts its tick in the one place every time.
+    ///
+    /// Unticking still never moves. It is the opposite request -- you
+    /// want to see that file, so going somewhere else would be exactly
+    /// wrong.
+    ///
+    /// Open rather than merely next: a file already ticked has nothing
+    /// to read and nothing to tick, so stopping on it is a stop at
+    /// nothing. Nothing open left keeps the file just ticked, so the
+    /// tick ends somewhere deliberate rather than wherever the
+    /// shrinking layout happens to leave it.
     public static func destination(
         ticking ticked: String,
         folding: Bool,
-        showing: String?,
-        in files: [ChangedFile]
+        in files: [ChangedFile],
+        isFolded: (String) -> Bool
     ) -> String? {
-        guard folding, showing == ticked else { return nil }
-        // The last file has nothing after it, so it keeps itself: the tick
-        // ends somewhere deliberate rather than wherever the shrinking
-        // layout happens to leave it.
-        return file(after: ticked, in: files) ?? ticked
+        guard folding else { return nil }
+        guard let index = files.firstIndex(where: { $0.path == ticked }) else { return nil }
+        return files[(index + 1)...].first { !isFolded($0.path) }?.path ?? ticked
     }
 }

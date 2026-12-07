@@ -723,7 +723,8 @@ struct DiffOverlay: View {
         viewed.toggle(file.path)
 
         guard let destination = DiffNavigation.destination(
-            ticking: file.path, folding: folding, showing: place.path, in: files
+            ticking: file.path, folding: folding, in: files,
+            isFolded: { viewed.state($0).isFolded }
         ) else { return }
 
         go(to: destination)

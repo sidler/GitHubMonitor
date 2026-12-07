@@ -197,48 +197,54 @@ struct DiffNavigationTests {
         ChangedFile(path: $0, additions: 1, deletions: 0, change: .modified, patch: "@@")
     }
 
+    private func destination(
+        ticking ticked: String, folding: Bool = true, folded: Set<String> = []
+    ) -> String? {
+        DiffNavigation.destination(
+            ticking: ticked, folding: folding, in: files, isFolded: { folded.contains($0) }
+        )
+    }
+
     /// The case this exists for: fold away what you just read, and the next
     /// file starts at its first line rather than wherever the shrinking
     /// column happens to leave it.
     @Test("Ticking the file being read moves to the next one")
     func movesOn() {
-        #expect(
-            DiffNavigation.destination(
-                ticking: "a.swift", folding: true, showing: "a.swift", in: files
-            ) == "b.swift"
-        )
+        #expect(destination(ticking: "a.swift", folded: ["a.swift"]) == "b.swift")
     }
 
-    /// A tick further down the list is a note to self, not a request to go
-    /// somewhere.
-    @Test("Ticking a file you are not reading leaves the scroll alone")
-    func staysPut() {
-        #expect(
-            DiffNavigation.destination(
-                ticking: "c.swift", folding: true, showing: "a.swift", in: files
-            ) == nil
-        )
+    /// Every tick moves, not only the one at the top. A header is pinned
+    /// to the top of the view or sitting under the last line of the file
+    /// above it, and which of the two depends on how long that file was
+    /// -- so a tick that left the scroll alone left the next checkbox
+    /// somewhere else, and ticking a diff off was forty separate aims.
+    @Test("Ticking a file further down moves too")
+    func movesFromAnywhere() {
+        #expect(destination(ticking: "b.swift", folded: ["b.swift"]) == "c.swift")
+    }
+
+    /// A file already ticked has nothing to read and nothing to tick, so
+    /// stopping on it is a stop at nothing.
+    @Test("It passes over files already ticked off")
+    func skipsFolded() {
+        #expect(destination(ticking: "a.swift", folded: ["a.swift", "b.swift"]) == "c.swift")
     }
 
     /// Unfolding is the opposite request: you want to see that file, so
     /// moving away from it would be exactly wrong.
     @Test("Unticking never moves")
     func unfolding() {
-        #expect(
-            DiffNavigation.destination(
-                ticking: "a.swift", folding: false, showing: "a.swift", in: files
-            ) == nil
-        )
+        #expect(destination(ticking: "a.swift", folding: false) == nil)
     }
 
-    /// Nothing follows it, so it keeps itself rather than leaving the
+    /// Nothing open follows it, so it keeps itself rather than leaving the
     /// landing place to whatever the layout does as it shrinks.
-    @Test("Ticking the last file lands on its own header")
-    func lastFile() {
+    @Test("The last one open lands on its own header")
+    func lastOpen() {
+        #expect(destination(ticking: "c.swift", folded: ["c.swift"]) == "c.swift")
         #expect(
-            DiffNavigation.destination(
-                ticking: "c.swift", folding: true, showing: "c.swift", in: files
-            ) == "c.swift"
+            destination(ticking: "a.swift", folded: ["a.swift", "b.swift", "c.swift"])
+                == "a.swift"
         )
     }
 
@@ -251,11 +257,9 @@ struct DiffNavigationTests {
         #expect(DiffNavigation.file(after: "c.swift", in: files) == nil)
         // A path the list does not hold cannot send anybody anywhere.
         #expect(DiffNavigation.file(after: "gone.swift", in: files) == nil)
-        #expect(
-            DiffNavigation.destination(
-                ticking: "a.swift", folding: true, showing: nil, in: files
-            ) == nil
-        )
+        // A path the list does not hold cannot send anybody anywhere
+        // on a tick either.
+        #expect(destination(ticking: "gone.swift") == nil)
     }
 }
 
