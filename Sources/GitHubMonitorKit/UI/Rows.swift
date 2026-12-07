@@ -79,7 +79,11 @@ struct PullRequestRow: View {
 
             Spacer(minLength: 4)
 
-            if let review {
+            // Not in the panel, where the row itself opens the review
+            // and the width is four inches: a button saying what the
+            // row already does, in the place where there is least room
+            // to say it.
+            if let review, !compact {
                 actions(review: review)
             }
         }
@@ -99,7 +103,7 @@ struct PullRequestRow: View {
         // selection opens the detail pane, and a tap gesture there swallows
         // the click the list needs to change that selection -- which would
         // take the keyboard's place in the list away with it.
-        .modifier(OpenOnTap(url: item.url, enabled: inspect == nil))
+        .modifier(OpenOnTap(url: item.url, enabled: inspect == nil, instead: review))
     }
 
     /// The date, coloured only while the wait has something to say.
@@ -317,17 +321,32 @@ struct PullRequestRow: View {
 }
 
 
-/// Opens a pull request in the browser when the row is tapped.
+/// What tapping the row does where the row is not in a list.
 ///
-/// A modifier because the gesture has to be absent, not merely inert, where
-/// a `List` is handling clicks itself.
+/// The review where there is one to open, and the browser where there is
+/// not. A row in the menu bar panel is a row somebody is looking at
+/// because they mean to review it -- sending them to GitHub for that was
+/// sending them away from the app that had already fetched the diff.
+///
+/// A modifier because the gesture has to be absent, not merely inert,
+/// where a `List` is handling clicks itself.
 private struct OpenOnTap: ViewModifier {
     let url: URL
     let enabled: Bool
+    /// What to do instead of opening the browser. Nil for a row with no
+    /// review behind it -- an issue, or a pull request in a panel that
+    /// has nowhere to put one.
+    var instead: (() -> Void)?
 
     func body(content: Content) -> some View {
         if enabled {
-            content.onTapGesture { NSWorkspace.shared.open(url) }
+            content.onTapGesture {
+                if let instead {
+                    instead()
+                } else {
+                    NSWorkspace.shared.open(url)
+                }
+            }
         } else {
             content
         }

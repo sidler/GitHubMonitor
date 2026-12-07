@@ -110,7 +110,17 @@ struct PopoverView: View {
                     items: Array(items.prefix(Self.previewLimit)),
                     emptyMessage: emptyMessage(for: list, shown: items.count)
                 ) { item in
-                    PullRequestRow(item: item, sort: list.sort, compact: true)
+                    PullRequestRow(
+                        item: item, sort: list.sort, compact: true,
+                        // The window first, because the diff opens over
+                        // it: asking for the review with nothing behind
+                        // it would put the overlay up on a window
+                        // nobody had brought forward.
+                        review: {
+                            openMainWindow()
+                            controller.openReviews(for: [item.id])
+                        }
+                    )
                 }
                 if items.count > Self.previewLimit {
                     showAllButton(count: items.count)
