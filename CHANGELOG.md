@@ -3,6 +3,14 @@
 What changed in each released version. The app shows this file itself, under
 *GitHub Monitor → What's New*.
 
+## 2.15.0
+
+- **A remark can cover a block of lines** — drag the plus down the gutter, or
+  shift-click the last line.
+- **Offer the code instead of describing it** — *Suggest* takes the selected
+  lines into a suggestion the author commits with one button.
+- **A click in the menu bar opens the review** — not the GitHub page.
+
 ## 2.14.0
 
 - **Claude Code can read a diff before you do** — *First pass* proposes
