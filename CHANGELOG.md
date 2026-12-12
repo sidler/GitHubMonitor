@@ -3,6 +3,13 @@
 What changed in each released version. The app shows this file itself, under
 *GitHub Monitor → What's New*.
 
+## 2.16.0
+
+- **A remark in the diff is hard to miss** — a card around the conversation,
+  and a mark on the line it is about.
+- **Conversations read like conversations** — names at full size, text under
+  the name, lines that stop at a readable length; the box you write in matches.
+
 ## 2.15.0
 
 - **A remark can cover a block of lines** — drag the plus down the gutter, or
