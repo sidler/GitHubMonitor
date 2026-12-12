@@ -3,6 +3,16 @@
 What changed in each released version. The app shows this file itself, under
 *GitHub Monitor → What's New*.
 
+## 2.17.0
+
+- **Full review reads the whole repository** — checks the pull request out at
+  its own commit, so Claude Code can follow callers and tests; remarks, a
+  summary and notes on code outside the diff land in your draft.
+- **You see what it is doing** — each step with its time, and the file it is
+  reading right now.
+- **First pass reads the diff alone** — its checkout folder is gone; the code
+  around a change is Full review's job.
+
 ## 2.16.0
 
 - **A remark in the diff is hard to miss** — a card around the conversation,
