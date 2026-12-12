@@ -34,6 +34,7 @@ public enum SettingsTab: String, Hashable, CaseIterable, Sendable {
     case filters
     case general
     case firstPass
+    case fullReview
     case requests
 }
 
@@ -440,6 +441,13 @@ public final class AppState {
     /// copy of something GitHub already has, and losing them to a quit is
     /// the one thing nobody forgives.
     public var reviewDrafts: [String: ReviewDraft] = [:]
+
+    /// Full reviews running or run, by pull request.
+    ///
+    /// Here rather than in the button, because a run takes minutes and
+    /// belongs to the pull request: closing the diff part way through
+    /// must neither stop it nor lose what it found.
+    public var fullReviews: [String: FullReviewRun] = [:]
 
     /// The diffs being read, one window each, oldest first.
     ///

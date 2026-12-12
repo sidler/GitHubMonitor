@@ -376,14 +376,27 @@ public final class MainWindowController: NSObject, NSWindowDelegate, NSToolbarDe
                     },
                     setNote: { [controller] text in
                         controller.setConversationNote(text, on: item)
+                    },
+                    changeNote: { [controller] id, text in
+                        controller.changeNote(id, in: item.id, to: text)
+                    },
+                    removeNote: { [controller] id in
+                        controller.removeNote(id, in: item.id)
                     }
                 )
             },
             draft: state.reviewDrafts[opened.pullRequestID],
             firstPassBrief: state.settings.firstPassBrief,
-            firstPassCheckout: item.map {
-                FirstPass.checkout(for: $0.repository, under: state.settings.firstPassCheckouts)
-            } ?? nil,
+            fullReview: item.map { item in
+                FullReviewControl(
+                    run: { [state] in state.fullReviews[item.id] },
+                    head: item.headCommit,
+                    start: { [controller] files in
+                        controller.startFullReview(of: item, files: files)
+                    },
+                    cancel: { [controller] in controller.cancelFullReview(of: item.id) }
+                )
+            },
             // Only where there is a pull request to write about. A diff
             // opened for something that has since left the lists can be
             // read; it cannot be reviewed.

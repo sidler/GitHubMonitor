@@ -395,10 +395,18 @@ public final class Settings {
         didSet { store.set(firstPassBrief, forKey: Key.firstPassBrief) }
     }
 
-    /// Where this machine keeps its checkouts, for a first pass to read
-    /// the code behind a diff. Empty means it reads the diff alone.
-    public var firstPassCheckouts: String {
-        didSet { store.set(firstPassCheckouts, forKey: Key.firstPassCheckouts) }
+    /// What a full review is told to look for. Its own, apart from the
+    /// first pass's: a deep reading and a glance ask different things.
+    /// Empty means the default, the same as the first pass's box.
+    public var fullReviewBrief: String {
+        didSet { store.set(fullReviewBrief, forKey: Key.fullReviewBrief) }
+    }
+
+    /// The folder the app keeps its own clones in, for a full review to
+    /// check pull requests out of. Empty means the default under
+    /// Application Support -- see `RepositoryClones.root(from:)`.
+    public var fullReviewRoot: String {
+        didSet { store.set(fullReviewRoot, forKey: Key.fullReviewRoot) }
     }
 
     private let store: UserDefaults
@@ -406,7 +414,11 @@ public final class Settings {
     public init(store: UserDefaults = .standard) {
         self.store = store
         firstPassBrief = store.string(forKey: Key.firstPassBrief) ?? FirstPass.defaultBrief
-        firstPassCheckouts = store.string(forKey: Key.firstPassCheckouts) ?? ""
+        fullReviewBrief = store.string(forKey: Key.fullReviewBrief) ?? FullReview.defaultBrief
+        fullReviewRoot = store.string(forKey: Key.fullReviewRoot) ?? ""
+        // The folder a first pass used to read a checkout from. Gone with
+        // the feature: it read whatever branch was checked out there.
+        store.removeObject(forKey: Key.firstPassCheckouts)
         statusBarStyle =
             (store.string(forKey: Key.statusBarStyle).flatMap(StatusBarStyle.init(rawValue:))) ?? .separate
         let saved = store.double(forKey: Key.refreshInterval)
@@ -561,6 +573,8 @@ public final class Settings {
     private enum Key {
         static let firstPassBrief = "firstPassBrief"
         static let firstPassCheckouts = "firstPassCheckouts"
+        static let fullReviewBrief = "fullReviewBrief"
+        static let fullReviewRoot = "fullReviewRoot"
         static let statusBarStyle = "statusBarStyle"
         static let refreshInterval = "refreshInterval"
         static let repositoryFilters = "repositoryFilters"

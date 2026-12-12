@@ -77,6 +77,27 @@ public struct DraftComment: Identifiable, Hashable, Sendable, Codable {
 /// what they think of the whole. Sending each one as it is written would
 /// notify the author five times about one reading.
 ///
+/// A comment for the conversation, written but not sent.
+///
+/// A list of these beside the one conversation box, rather than that box
+/// turned into a list: the box is what somebody types into, and these
+/// are what a full review proposes about code outside the diff -- one
+/// finding each, so each can be answered, edited or thrown away on its
+/// own. Both go out the same way, as comments beside the review.
+public struct DraftNote: Identifiable, Hashable, Sendable, Codable {
+    public let id: UUID
+    public var body: String
+    /// Proposed by a reading rather than written by hand, and so not read
+    /// by anybody yet.
+    public let suggested: Bool
+
+    public init(id: UUID = UUID(), body: String, suggested: Bool = false) {
+        self.id = id
+        self.body = body
+        self.suggested = suggested
+    }
+}
+
 /// Bound to a commit, like the approval. The remarks were written against
 /// particular lines of a particular diff; if somebody pushes while the
 /// review is half written, those line numbers now point at other code,
@@ -106,6 +127,9 @@ public struct ReviewDraft: Hashable, Sendable, Codable {
     /// the review and not inside it -- GitHub keeps the two apart, and
     /// so does this.
     public var conversation: String
+    /// More comments for the conversation, one finding each. See
+    /// `DraftNote`.
+    public var notes: [DraftNote]
 
     public init(
         schema: Int = ReviewDraft.currentSchema,
@@ -113,7 +137,8 @@ public struct ReviewDraft: Hashable, Sendable, Codable {
         commit: String?,
         comments: [DraftComment] = [],
         body: String = "",
-        conversation: String = ""
+        conversation: String = "",
+        notes: [DraftNote] = []
     ) {
         self.schema = schema
         self.pullRequestID = pullRequestID
@@ -121,6 +146,7 @@ public struct ReviewDraft: Hashable, Sendable, Codable {
         self.comments = comments
         self.body = body
         self.conversation = conversation
+        self.notes = notes
     }
 
     /// Read by hand so that a draft written before these two texts
@@ -135,12 +161,14 @@ public struct ReviewDraft: Hashable, Sendable, Codable {
         comments = try values.decodeIfPresent([DraftComment].self, forKey: .comments) ?? []
         body = try values.decodeIfPresent(String.self, forKey: .body) ?? ""
         conversation = try values.decodeIfPresent(String.self, forKey: .conversation) ?? ""
+        notes = try values.decodeIfPresent([DraftNote].self, forKey: .notes) ?? []
     }
 
     /// Nothing written anywhere. A review that is only a sentence about
     /// the whole is still a review, so the two texts count.
     public var isEmpty: Bool {
         comments.isEmpty && Self.written(body).isEmpty && Self.written(conversation).isEmpty
+            && notes.isEmpty
     }
 
     static func written(_ text: String) -> String {
@@ -168,6 +196,11 @@ public struct ReviewDraft: Hashable, Sendable, Codable {
     public var writtenConversation: String? {
         let written = Self.written(conversation)
         return written.isEmpty ? nil : written
+    }
+
+    /// The notes that say something, in the order they are sent.
+    public var writtenNotes: [DraftNote] {
+        notes.filter { !Self.written($0.body).isEmpty }
     }
 
     /// The remarks on one file, in the order they run down it.

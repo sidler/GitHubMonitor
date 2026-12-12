@@ -7,6 +7,11 @@ public final class RefreshController {
     private let trendStore: TrendStore
     private let draftStore: DraftStore
     private(set) var service: GitHubService?
+    /// The account's token, for the one thing that is not a request
+    /// through the service: git, cloning and fetching for a full review.
+    private var token: String?
+    /// The full reviews running, so Cancel can end them.
+    private var fullReviewTasks: [String: Task<Void, Never>] = [:]
     private var timer: Task<Void, Never>?
     private var inFlight: Task<Void, Never>?
     /// The trends load, kept so a change of repository or resolution can
@@ -117,6 +122,7 @@ public final class RefreshController {
     }
 
     private func adopt(token: String) {
+        self.token = token
         service = GitHubService(token: token, watch: watching())
         // The pictures in a body are fetched with the account, and the
         // view that draws them has no business knowing what an account
@@ -599,6 +605,10 @@ public final class RefreshController {
         try? Keychain.deleteToken()
         stop()
         service = nil
+        token = nil
+        for task in fullReviewTasks.values { task.cancel() }
+        fullReviewTasks = [:]
+        state.fullReviews = [:]
         approvedByViewer = [:]
         lastModified = nil
         lastNotificationScope = nil
@@ -2025,6 +2035,155 @@ public final class RefreshController {
         keep(draft)
     }
 
+    /// A note for the conversation, changed or emptied. Emptied means
+    /// gone: a note with nothing in it is not one anybody meant to send.
+    public func changeNote(_ id: UUID, in pullRequestID: String, to body: String) {
+        guard var draft = state.reviewDrafts[pullRequestID],
+            let index = draft.notes.firstIndex(where: { $0.id == id })
+        else { return }
+        let written = body.trimmingCharacters(in: .whitespacesAndNewlines)
+        if written.isEmpty {
+            draft.notes.remove(at: index)
+        } else {
+            draft.notes[index].body = written
+        }
+        draft.isEmpty ? discardDraft(for: pullRequestID) : keep(draft)
+    }
+
+    public func removeNote(_ id: UUID, in pullRequestID: String) {
+        changeNote(id, in: pullRequestID, to: "")
+    }
+
+    // MARK: - Full review
+
+    /// Checks the pull request out at its own commit and has Claude Code
+    /// read it with the whole repository open.
+    ///
+    /// Owned here rather than by the button: it takes minutes, and the
+    /// diff it was started from may be closed long before it finishes.
+    /// What it proposes goes into the draft whatever is on screen.
+    public func startFullReview(of item: PullRequestItem, files: [ChangedFile]) {
+        guard state.fullReviews[item.id]?.isRunning != true else { return }
+        guard let commit = item.headCommit else {
+            state.fullReviews[item.id] = .failed(
+                "This pull request has not been read since the app learned which commit it is at. Refresh and try again."
+            )
+            return
+        }
+        let root = RepositoryClones.root(from: state.settings.fullReviewRoot)
+        let brief = state.settings.fullReviewBrief
+        let token = token
+        let id = item.id
+        var run = FullReviewRun()
+        run.begin(.fetching)
+        state.fullReviews[id] = run
+
+        // Built out here, where `self` is not yet the task's captured
+        // variable: a closure that crosses into git's or Claude's work may
+        // hold a weak reference to the controller, not to a variable of a
+        // task.
+        let report: @Sendable (RepositoryClones.Stage) async -> Void = { [weak self] stage in
+            await self?.update(id) { $0.begin(stage.step) }
+        }
+        // Heard on the thread reading Claude's output, many times a
+        // minute. Queued on the main queue rather than sent as tasks of
+        // their own, so they arrive in the order they happened.
+        let saw: @Sendable (ReviewActivity) -> Void = { [weak self] activity in
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { self?.update(id) { $0.saw(activity) } }
+            }
+        }
+
+        fullReviewTasks[id] = Task { [weak self] in
+            var tree: URL?
+            do {
+                let prepared = try await RepositoryClones.prepare(
+                    repository: item.repository, number: item.number, commit: commit,
+                    under: root, token: token, progress: report
+                )
+                tree = prepared
+                try Task.checkCancellation()
+                self?.update(id) { $0.begin(.reading) }
+                let outcome = try await FullReview.run(
+                    on: files, in: prepared, brief: brief, onActivity: saw
+                )
+                try Task.checkCancellation()
+                self?.land(outcome, on: item, commit: commit)
+            } catch is CancellationError {
+                // Stopped at somebody's word: nothing to say, nothing kept.
+                self?.state.fullReviews[id] = nil
+            } catch {
+                if Task.isCancelled {
+                    self?.state.fullReviews[id] = nil
+                } else {
+                    self?.update(id) { $0.end(.failed(error.localizedDescription)) }
+                    Notifier.say(
+                        "Full review failed", about: item, saying: error.localizedDescription
+                    )
+                }
+            }
+            if let tree {
+                await RepositoryClones.release(tree, repository: item.repository, under: root)
+            }
+            self?.fullReviewTasks[id] = nil
+        }
+    }
+
+    /// Changes a run that is still going. A late word from git or Claude
+    /// about one that has been stopped must not bring it back to life.
+    private func update(_ pullRequestID: String, _ change: (inout FullReviewRun) -> Void) {
+        guard var run = state.fullReviews[pullRequestID], run.isRunning else { return }
+        change(&run)
+        state.fullReviews[pullRequestID] = run
+    }
+
+    public func cancelFullReview(of pullRequestID: String) {
+        fullReviewTasks[pullRequestID]?.cancel()
+    }
+
+    /// What a full review found, put into the draft as suggestions.
+    ///
+    /// The summary joins whatever the review already says about the whole
+    /// rather than replacing it: somebody may have written a sentence of
+    /// their own before pressing the button, and that is theirs.
+    private func land(_ outcome: FullReview.Outcome, on item: PullRequestItem, commit: String) {
+        for remark in outcome.remarks {
+            addRemark(
+                to: item, path: remark.path, line: remark.line, side: .new,
+                body: remark.badged, suggested: true
+            )
+        }
+        if outcome.summary != nil || !outcome.notes.isEmpty {
+            change(item) { draft in
+                if let summary = outcome.summary {
+                    let mine = draft.body.trimmingCharacters(in: .whitespacesAndNewlines)
+                    draft.body = mine.isEmpty ? summary : mine + "\n\n" + summary
+                }
+                draft.notes += outcome.notes.map {
+                    DraftNote(
+                        body: FullReview.written($0, repository: item.repository, commit: commit),
+                        suggested: true
+                    )
+                }
+            }
+        }
+        update(item.id) {
+            $0.end(
+                .done(
+                    remarks: outcome.remarks.count, notes: outcome.notes.count,
+                    cost: outcome.cost, commit: commit
+                )
+            )
+        }
+        let found = outcome.remarks.count + outcome.notes.count
+        Notifier.say(
+            "Full review done", about: item,
+            saying: found == 0
+                ? "Nothing worth remarking on."
+                : "\(found) finding\(found == 1 ? "" : "s") waiting in your review."
+        )
+    }
+
     /// Answers a conversation somebody else began. Kept with the rest of
     /// the draft rather than sent, which is what makes a review one
     /// thing rather than a trickle of notifications.
@@ -2285,6 +2444,13 @@ public final class RefreshController {
             if let note = draft?.writtenConversation {
                 try await service.comment(on: item.id, body: note)
                 clearConversationNote(for: item.id)
+            }
+            // The same bargain, one at a time: each is struck the moment
+            // it is GitHub's, so a failure part way leaves only the ones
+            // that have not gone, and a second press sends none twice.
+            for note in draft?.writtenNotes ?? [] {
+                try await service.comment(on: item.id, body: note.body)
+                removeNote(note.id, in: item.id)
             }
             // A verdict is worth sending with no words behind it;
             // "Comment" with no words is the empty envelope GitHub

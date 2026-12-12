@@ -159,46 +159,12 @@ struct FirstPassTests {
         #expect(blank.contains(#"{"remarks":[{"path""#))
     }
 
-    /// Three layouts, because people keep their work in three ways --
-    /// and one that must not match, because the wrong project's code is
-    /// worse ground for a remark than no code at all.
-    @Test("A checkout is found under the folder, by any of its three names")
-    func checkouts() throws {
-        let root = URL(fileURLWithPath: NSTemporaryDirectory())
-            .appendingPathComponent("checkouts-\(UUID().uuidString)")
-        let manager = FileManager.default
-        try manager.createDirectory(
-            at: root.appendingPathComponent("artemeon/core-ng"),
-            withIntermediateDirectories: true
-        )
-        try manager.createDirectory(
-            at: root.appendingPathComponent("githubmonitor"), withIntermediateDirectories: true
-        )
-        defer { try? manager.removeItem(at: root) }
-
-        #expect(
-            FirstPass.checkout(for: "artemeon/core-ng", under: root.path)?.lastPathComponent
-                == "core-ng"
-        )
-        #expect(
-            FirstPass.checkout(for: "sidler/githubmonitor", under: root.path)?.lastPathComponent
-                == "githubmonitor"
-        )
-        // The folder itself, when it is that repository.
-        let one = root.appendingPathComponent("githubmonitor").path
-        #expect(FirstPass.checkout(for: "sidler/githubmonitor", under: one)?.path == one)
-        // And not when it is a different one: a root that is one
-        // checkout must not be handed to every other repository.
-        #expect(FirstPass.checkout(for: "artemeon/core-ng", under: one) == nil)
-
-        #expect(FirstPass.checkout(for: "sidler/nothing", under: root.path) == nil)
-        #expect(FirstPass.checkout(for: "sidler/githubmonitor", under: "  ") == nil)
-    }
-
-    /// Said only when there is something to say it about: a reading told
-    /// to look at a checkout that is not there looks for it anyway.
-    @Test("The repository is offered to the reading only when there is one")
-    func offersTheCode() {
+    /// A first pass reads the diff alone now. It used to be offered a
+    /// checkout -- whatever was checked out there, usually another
+    /// branch -- and reading the code around a pull request at its own
+    /// commit is the full review's job.
+    @Test("A first pass is never told there is code to read")
+    func diffAlone() {
         let files = [
             ChangedFile(
                 path: "a.php", additions: 1, deletions: 0, change: .modified,
@@ -206,8 +172,6 @@ struct FirstPassTests {
             )
         ]
         #expect(!FirstPass.prompt(for: files).contains("checked out in the current"))
-        #expect(FirstPass.prompt(for: files, hasCheckout: true)
-            .contains("checked out in the current"))
     }
 
     @Test("Claude Code is looked for where it is installed")

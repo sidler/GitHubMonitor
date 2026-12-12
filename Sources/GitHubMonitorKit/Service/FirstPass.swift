@@ -16,6 +16,13 @@ public struct ProposedRemark: Hashable, Sendable {
     /// written one does.
     public let label: String?
     public let body: String
+
+    /// The remark with its word written as a badge, which is how every
+    /// other remark in this app wears one.
+    public var badged: String {
+        guard let label, ConventionalComment.label(named: label) != nil else { return body }
+        return ConventionalComment.applying(label: label, to: body).text
+    }
 }
 
 /// A first reading of a diff, done by Claude Code on this machine.
@@ -73,14 +80,7 @@ public enum FirstPass {
     public static func executable(
         in places: [String] = known, path: String? = ProcessInfo.processInfo.environment["PATH"]
     ) -> URL? {
-        let fileManager = FileManager.default
-        for place in places + (path?.components(separatedBy: ":") ?? []).map({ $0 + "/claude" }) {
-            let expanded = NSString(string: place).expandingTildeInPath
-            if fileManager.isExecutableFile(atPath: expanded) {
-                return URL(fileURLWithPath: expanded)
-            }
-        }
-        return nil
+        Shell.find("claude", in: places, path: path)
     }
 
     public static let known = [
@@ -89,48 +89,6 @@ public enum FirstPass {
         "~/.local/bin/claude",
         "~/.claude/local/claude",
     ]
-
-    // MARK: - The code behind the diff
-
-    /// The checkout this pull request's diff belongs to, under the folder
-    /// the settings name, or nil.
-    ///
-    /// Three shapes, because people lay their work out differently:
-    /// `<root>/owner/name`, `<root>/name`, and the root itself when it is
-    /// that repository. The last is checked by name rather than taken on
-    /// trust -- a root that is one checkout would otherwise be handed to
-    /// every other repository as its context, and remarks grounded in
-    /// the wrong project's code are worse than remarks grounded in none.
-    public static func checkout(for repository: String, under root: String) -> URL? {
-        let asked = root.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !asked.isEmpty else { return nil }
-        let base = URL(fileURLWithPath: NSString(string: asked).expandingTildeInPath)
-        let name = repository.split(separator: "/").last.map(String.init) ?? repository
-
-        for place in [base.appendingPathComponent(repository), base.appendingPathComponent(name)]
-        where isFolder(place) {
-            return place
-        }
-        return base.lastPathComponent == name && isFolder(base) ? base : nil
-    }
-
-    static func isFolder(_ url: URL) -> Bool {
-        var folder: ObjCBool = false
-        return FileManager.default.fileExists(atPath: url.path, isDirectory: &folder)
-            && folder.boolValue
-    }
-
-    /// Said only when there is a checkout to say it about.
-    ///
-    /// The file tools stay on under `--restricted`, the ones that run
-    /// commands do not -- so this is an invitation to read the project,
-    /// not to build it.
-    static let withCode = """
-        The repository this diff belongs to is checked out in the current \
-        directory. Read whatever you need from it to judge the change: the \
-        callers of what changed, the tests around it, the conventions the \
-        project already follows. Change nothing.
-        """
 
     // MARK: - What it is asked
 
@@ -179,13 +137,21 @@ public enum FirstPass {
 
     /// The instructions, then the diff, then whatever did not fit.
     static func prompt(
-        for files: [ChangedFile], brief: String = defaultBrief,
-        hasCheckout: Bool = false, budget: Int = budget
+        for files: [ChangedFile], brief: String = defaultBrief, budget: Int = budget
     ) -> String {
         let asked = brief.trimmingCharacters(in: .whitespacesAndNewlines)
-        var parts = [asked.isEmpty ? defaultBrief : asked, ""]
-        if hasCheckout { parts += [withCode, ""] }
-        parts += [shape, ""]
+        let parts = [asked.isEmpty ? defaultBrief : asked, "", shape, ""]
+            + patches(of: files, budget: budget)
+        return parts.joined(separator: "\n")
+    }
+
+    /// Each file's patch under its name, as far as the budget reaches,
+    /// and a line naming whatever was left out.
+    ///
+    /// Shared with the full review, which is handed the same diff to know
+    /// what changed before it goes and reads the code around it.
+    static func patches(of files: [ChangedFile], budget: Int = budget) -> [String] {
+        var parts: [String] = []
         var spent = 0
         var dropped: [String] = []
 
@@ -206,7 +172,7 @@ public enum FirstPass {
                     + dropped.joined(separator: ", ")
             )
         }
-        return parts.joined(separator: "\n")
+        return parts
     }
 
     // MARK: - What comes back
@@ -221,19 +187,33 @@ public enum FirstPass {
     static func remarks(
         in output: Data, lines: (String) -> Set<Int>
     ) throws -> [ProposedRemark] {
+        let (answer, _) = try self.answer(in: output)
+        guard let object = try? JSONSerialization.jsonObject(with: Data(unfenced(answer).utf8)),
+            let found = (object as? [String: Any])?["remarks"] as? [[String: Any]]
+        else { throw Failure.unreadable }
+        return remarks(from: found, most: most, lines: lines)
+    }
+
+    /// The model's own text out of the CLI's envelope, and what the run
+    /// cost where the envelope says.
+    static func answer(in output: Data) throws -> (text: String, cost: Double?) {
         guard
             let envelope = try? JSONSerialization.jsonObject(with: output) as? [String: Any]
         else { throw Failure.unreadable }
 
         if envelope["is_error"] as? Bool == true {
-            throw Failure.failed(envelope["result"] as? String ?? "The first pass failed.")
+            throw Failure.failed(envelope["result"] as? String ?? "The reading failed.")
         }
         guard let answer = envelope["result"] as? String else { throw Failure.unreadable }
-        guard let object = try? JSONSerialization.jsonObject(with: Data(unfenced(answer).utf8)),
-            let found = (object as? [String: Any])?["remarks"] as? [[String: Any]]
-        else { throw Failure.unreadable }
+        return (answer, envelope["total_cost_usd"] as? Double)
+    }
 
-        return found.prefix(most).compactMap { item in
+    /// The remarks out of the answer's list, as many as were asked for
+    /// and only on lines the diff carries.
+    static func remarks(
+        from found: [[String: Any]], most: Int, lines: (String) -> Set<Int>
+    ) -> [ProposedRemark] {
+        found.prefix(most).compactMap { item in
             guard
                 let path = item["path"] as? String,
                 let line = item["line"] as? Int,
@@ -267,10 +247,12 @@ public enum FirstPass {
     ///
     /// Run in an empty directory with the code-running tools off and no
     /// MCP servers: the diff is in the prompt, so there is nothing for a
-    /// tool to go and find, and a first pass that could run commands on
-    /// the reader's machine is a different and much larger promise.
+    /// tool to go and find. Reading the code around the diff is the full
+    /// review's job, which checks the pull request out at its own commit
+    /// -- a first pass pointed at a checkout read whatever happened to be
+    /// checked out there, which was usually some other branch.
     public static func run(
-        on files: [ChangedFile], brief: String = defaultBrief, checkout: URL? = nil
+        on files: [ChangedFile], brief: String = defaultBrief
     ) async throws -> [ProposedRemark] {
         guard let executable = executable() else { throw Failure.notInstalled }
 
@@ -279,44 +261,21 @@ public enum FirstPass {
         try? FileManager.default.createDirectory(at: room, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: room) }
 
-        let task = Process()
-        task.executableURL = executable
-        // The checkout where there is one, so the reading can follow a
-        // call out of the diff; an empty room where there is not, so it
-        // cannot wander into whatever the app happens to be started in.
-        task.currentDirectoryURL = checkout ?? room
-        task.arguments = [
-            "-p",
-            "--output-format", "json",
-            "--restricted",
-            "--strict-mcp-config",
-            "--disable-slash-commands",
-        ]
-
-        let writing = Pipe()
-        let reading = Pipe()
-        let complaints = Pipe()
-        task.standardInput = writing
-        task.standardOutput = reading
-        task.standardError = complaints
-
-        try task.run()
-        writing.fileHandleForWriting.write(
-            Data(prompt(for: files, brief: brief, hasCheckout: checkout != nil).utf8)
+        let outcome = try await Shell.run(
+            executable,
+            [
+                "-p",
+                "--output-format", "json",
+                "--restricted",
+                "--strict-mcp-config",
+                "--disable-slash-commands",
+            ],
+            in: room,
+            input: Data(prompt(for: files, brief: brief).utf8)
         )
-        try? writing.fileHandleForWriting.close()
+        guard outcome.status == 0 else { throw Failure.failed(outcome.why) }
 
-        let output = reading.fileHandleForReading.readDataToEndOfFile()
-        let said = complaints.fileHandleForReading.readDataToEndOfFile()
-        task.waitUntilExit()
-
-        guard task.terminationStatus == 0 else {
-            let why = String(decoding: said, as: UTF8.self)
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            throw Failure.failed(why.isEmpty ? "Claude Code stopped without saying why." : why)
-        }
-
-        return try remarks(in: output) { path in
+        return try remarks(in: outcome.output) { path in
             guard let patch = files.first(where: { $0.path == path })?.patch else { return [] }
             return Set(DiffLineNumbers.read(patch).compactMap(\.new))
         }

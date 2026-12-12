@@ -63,8 +63,10 @@ struct DiffOverlay: View {
     var draft: ReviewDraft?
     /// What a first pass is told to look for, as the settings have it.
     var firstPassBrief: String = FirstPass.defaultBrief
-    /// The checkout it may read, where the settings name one.
-    var firstPassCheckout: URL?
+    /// Where a full review of this pull request stands, and how to start
+    /// or stop one. Nil leaves the button off, which is where there is no
+    /// pull request to review.
+    var fullReview: FullReviewControl?
     /// How to write into it. Nil leaves the diff a reader.
     var writing: DraftWriting?
     /// Whether the pull request has been pushed to since this diff was
@@ -343,10 +345,10 @@ struct DiffOverlay: View {
             // the start of that review -- and before them, because it is
             // the thing done first.
             if let suggest = writing?.suggest {
-                FirstPassButton(
-                    files: files, brief: firstPassBrief,
-                    checkout: firstPassCheckout, suggest: suggest
-                )
+                FirstPassButton(files: files, brief: firstPassBrief, suggest: suggest)
+                if let fullReview {
+                    FullReviewButton(control: fullReview, files: files)
+                }
                 Divider().frame(height: 14)
             }
 

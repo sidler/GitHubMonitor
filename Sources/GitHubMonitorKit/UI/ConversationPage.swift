@@ -40,6 +40,9 @@ struct WholeReviewWriting {
     let setBody: (String) -> Void
     /// A remark for the conversation tab, which is not a review.
     let setNote: (String) -> Void
+    /// One of the notes a full review proposed, changed or thrown away.
+    var changeNote: (UUID, String) -> Void = { _, _ in }
+    var removeNote: (UUID) -> Void = { _ in }
 }
 
 /// The page behind the last entry in the file tree.
@@ -60,7 +63,7 @@ struct ConversationPage: View {
         VStack(alignment: .leading, spacing: 18) {
             said
             if !content.threads.isEmpty { onTheDiff }
-            if let draft, !draft.comments.isEmpty { yetToSend(draft.comments) }
+            if let draft, !draft.comments.isEmpty || !draft.notes.isEmpty { yetToSend(draft) }
             if let writing { boxes(writing) }
         }
         .padding(.horizontal, 12)
@@ -179,8 +182,9 @@ struct ConversationPage: View {
     /// the diff again -- which is the same reason the conversations are
     /// listed here. Read-only: a remark is edited where it was written,
     /// beside the line it is about.
-    private func yetToSend(_ comments: [DraftComment]) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+    private func yetToSend(_ draft: ReviewDraft) -> some View {
+        let comments = draft.comments
+        return VStack(alignment: .leading, spacing: 10) {
             Divider()
 
             HStack(spacing: 6) {
@@ -189,9 +193,23 @@ struct ConversationPage: View {
                     .foregroundStyle(Ink.purple)
                 Text("Not sent yet")
                     .font(.subheadline.weight(.semibold))
-                Text(comments.count == 1 ? "1 remark" : "\(comments.count) remarks")
+                Text(Self.counted(remarks: comments.count, notes: draft.notes.count))
                     .font(.caption)
                     .foregroundStyle(.secondary)
+            }
+
+            // The notes first: they are what this page is for, and the
+            // only place they can be read or changed. The remarks are
+            // listed below as an index of what waits in the diff.
+            if !draft.notes.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("For the conversation")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.secondary)
+                    ForEach(draft.notes) { note in
+                        DraftNoteRow(note: note, writing: writing)
+                    }
+                }
             }
 
             ForEach(ConversationIndex.files(of: comments), id: \.path) { group in
@@ -207,6 +225,14 @@ struct ConversationPage: View {
                 }
             }
         }
+    }
+
+    static func counted(remarks: Int, notes: Int) -> String {
+        let parts = [
+            remarks == 0 ? nil : remarks == 1 ? "1 remark" : "\(remarks) remarks",
+            notes == 0 ? nil : notes == 1 ? "1 note" : "\(notes) notes",
+        ].compactMap { $0 }
+        return parts.joined(separator: ", ")
     }
 
     private func draftRow(_ comment: DraftComment) -> some View {
@@ -589,5 +615,76 @@ private struct IndexedThread: View {
         // Lined up under the preview the fold replaced, so the column of
         // line numbers stays a column.
         .padding(.leading, 78)
+    }
+}
+
+
+/// A note for the conversation, read, changed or thrown away where it is.
+///
+/// Edited here because there is nowhere else: a remark on the diff is
+/// changed beside its line, and a note has no line. Each goes out as its
+/// own comment when the review is sent.
+private struct DraftNoteRow: View {
+    let note: DraftNote
+    let writing: WholeReviewWriting?
+
+    @StateObject private var editing = ViewFlag()
+    @StateObject private var typed = TypedText()
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            if note.suggested {
+                Label("Suggested by a full review \u{2014} not read yet", systemImage: "sparkles")
+                    .font(.caption)
+                    .foregroundStyle(Ink.purple)
+            }
+
+            if editing.isOn {
+                TextEditor(text: $typed.text)
+                    .font(.callout)
+                    .frame(minHeight: 70)
+                    .padding(4)
+                    .background(
+                        ReviewThreadView.shape(ReviewThreadView.innerRadius)
+                            .fill(Color(nsColor: .textBackgroundColor))
+                    )
+                    .overlay(
+                        ReviewThreadView.shape(ReviewThreadView.innerRadius)
+                            .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 1)
+                    )
+                HStack(spacing: 8) {
+                    Button("Save") {
+                        writing?.changeNote(note.id, typed.text)
+                        editing.isOn = false
+                    }
+                    .buttonStyle(.borderedProminent)
+                    Button("Cancel") { editing.isOn = false }
+                        .buttonStyle(.bordered)
+                }
+                .controlSize(.small)
+            } else {
+                MarkdownText(source: note.body, overflowNote: "")
+                    .font(.callout)
+                if let writing {
+                    HStack(spacing: 6) {
+                        Button("Edit") {
+                            typed.text = note.body
+                            editing.isOn = true
+                        }
+                        Button("Delete") { writing.removeNote(note.id) }
+                    }
+                    .font(.caption)
+                    .controlSize(.small)
+                    .buttonStyle(.accessoryBar)
+                    .foregroundStyle(Ink.purple)
+                }
+            }
+        }
+        .padding(8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            Ink.purple.opacity(0.07),
+            in: ReviewThreadView.shape(ReviewThreadView.innerRadius)
+        )
     }
 }

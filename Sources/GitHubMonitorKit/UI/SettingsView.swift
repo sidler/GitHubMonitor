@@ -35,6 +35,10 @@ struct SettingsView: View {
                 .tabItem { Label("First pass", systemImage: "sparkles") }
                 .tag(SettingsTab.firstPass)
 
+            FullReviewSettingsView(settings: state.settings)
+                .tabItem { Label("Full review", systemImage: "doc.text.magnifyingglass") }
+                .tag(SettingsTab.fullReview)
+
             RequestsSettingsView(state: state)
                 .tabItem { Label("Requests", systemImage: "arrow.up.arrow.down.circle") }
                 .tag(SettingsTab.requests)
@@ -54,70 +58,114 @@ private struct FirstPassSettingsView: View {
 
     var body: some View {
         Form {
-            Section("The code behind the diff") {
-                Text("A folder holding your checkouts. When the repository a pull request belongs to is found under it, *First pass* reads the code as well as the diff \u{2014} the callers of what changed, the tests around it, the project's own `CLAUDE.md`. It can read, never run or change.")
+            BriefSection(
+                explanation: "What *First pass* asks for when it has Claude Code read a diff. It reads the diff alone \u{2014} for the code around it, use *Full review*. The shape of the answer stays with the app; this is the brief: what to look for, how much to say, and which language to say it in.",
+                brief: $settings.firstPassBrief,
+                standard: FirstPass.defaultBrief
+            )
+        }
+        .formStyle(.grouped)
+    }
+}
+
+/// Where the clones live, and what a full review asks for.
+///
+/// A page of its own for the same reason the first pass has one, and
+/// apart from it because the two briefs ask different things: a glance
+/// and a deep reading look for different trouble.
+private struct FullReviewSettingsView: View {
+    @Bindable var settings: Settings
+
+    var body: some View {
+        Form {
+            Section("Where the clones live") {
+                Text("*Full review* clones each repository it reviews into this folder, once, and checks every pull request out beside the clone at its own commit. Your own checkouts are never touched. The tree a review reads is removed when it is done; the clone stays, so the next review only fetches.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
 
                 HStack(spacing: 8) {
-                    TextField("", text: $settings.firstPassCheckouts, prompt: Text("No folder \u{2014} the diff is read on its own"))
-                        .textFieldStyle(.roundedBorder)
+                    TextField(
+                        "", text: $settings.fullReviewRoot,
+                        prompt: Text(RepositoryClones.defaultRoot.path)
+                    )
+                    .textFieldStyle(.roundedBorder)
                     Button("Choose\u{2026}", action: choose)
                         .controlSize(.small)
-                    if !settings.firstPassCheckouts.isEmpty {
-                        Button("Clear") { settings.firstPassCheckouts = "" }
+                    Button("Show in Finder", action: reveal)
+                        .controlSize(.small)
+                    if !settings.fullReviewRoot.isEmpty {
+                        Button("Use the default") { settings.fullReviewRoot = "" }
                             .controlSize(.small)
                     }
                 }
 
-                Text("Looked for as `<folder>/owner/name`, then `<folder>/name`, then the folder itself when it is that repository. A pull request whose checkout is not there is read from the diff alone.")
+                Text("Laid out as `<folder>/owner/name`. A clone is the repository's history without its files, so a large one is still a few hundred megabytes. Cloning and fetching use this app's GitHub token.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
 
-            Section("The brief") {
-                Text("What *First pass* asks for when it has Claude Code read a diff. The shape of the answer stays with the app \u{2014} this is the brief: what to look for, how much to say, and which language to say it in.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-
-                // Given the page rather than a minimum: the box is the
-                // page, and a brief somebody is editing should not be
-                // read through a slot six lines high.
-                TextEditor(text: $settings.firstPassBrief)
-                    .font(.system(size: 11, design: .monospaced))
-                    .frame(maxHeight: .infinity)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 5)
-                            .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 1)
-                    )
-
-                HStack {
-                    Text("Empty means the default.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Spacer(minLength: 8)
-                    Button("Restore the default") {
-                        settings.firstPassBrief = FirstPass.defaultBrief
-                    }
-                    .controlSize(.small)
-                    .disabled(settings.firstPassBrief == FirstPass.defaultBrief)
-                }
-            }
+            BriefSection(
+                explanation: "What *Full review* asks for when Claude Code reads a pull request with the whole repository open. It can read anything in the checkout and run nothing. The shape of the answer stays with the app; this is the brief: what to look for, how much to say, and which language to say it in.",
+                brief: $settings.fullReviewBrief,
+                standard: FullReview.defaultBrief
+            )
         }
         .formStyle(.grouped)
     }
 
-    /// The folder, picked rather than typed. A path with a typo in it
-    /// fails the way a path that is not there fails -- silently, by
-    /// reading the diff alone -- so the panel is worth the eight lines.
+    /// The folder, picked rather than typed: a typo here is a clone made
+    /// somewhere nobody will find it.
     private func choose() {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
+        panel.canCreateDirectories = true
         panel.allowsMultipleSelection = false
         panel.prompt = "Use this folder"
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        settings.firstPassCheckouts = url.path
+        settings.fullReviewRoot = url.path
+    }
+
+    private func reveal() {
+        let root = RepositoryClones.root(from: settings.fullReviewRoot)
+        try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        NSWorkspace.shared.activateFileViewerSelecting([root])
+    }
+}
+
+/// A brief somebody edits, with the way back to the default.
+private struct BriefSection: View {
+    let explanation: LocalizedStringKey
+    @Binding var brief: String
+    let standard: String
+
+    var body: some View {
+        Section("The brief") {
+            Text(explanation)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+            // Given the page rather than a minimum: the box is the page,
+            // and a brief somebody is editing should not be read through
+            // a slot six lines high.
+            TextEditor(text: $brief)
+                .font(.system(size: 11, design: .monospaced))
+                .frame(maxHeight: .infinity)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 5)
+                        .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 1)
+                )
+
+            HStack {
+                Text("Empty means the default.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Spacer(minLength: 8)
+                Button("Restore the default") { brief = standard }
+                    .controlSize(.small)
+                    .disabled(brief == standard)
+            }
+        }
     }
 }
 
