@@ -43,6 +43,16 @@ public enum Ink {
     public static let purple = pair(light: 0x8E_14_9E, dark: 0xF4_A2_FF)
     public static let pink = pair(light: 0xA8_0A_28, dark: 0xFF_A6_B8)
     public static let gray = pair(light: 0x55_55_5F, dark: 0xC9_C9_C9)
+    /// Text that is there but is not the point: a timestamp, the line a
+    /// remark covers, what a folded conversation was about.
+    ///
+    /// The grey above rather than the system's `secondaryLabelColor`,
+    /// which is drawn for a plain window background and measures 3.9 to
+    /// one even there. On the tinted grounds this app actually puts it
+    /// on it was worse: 3.5 on an added line, 2.9 on the card an open
+    /// conversation is drawn on. `ContrastTests` holds this one to the
+    /// same four and a half as every hue.
+    public static var secondary: Color { gray }
 
     /// A wash of one of these, for a chip to sit on.
     ///

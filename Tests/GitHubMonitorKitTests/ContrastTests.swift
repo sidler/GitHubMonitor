@@ -78,6 +78,11 @@ struct ContrastTests {
             // The line a folded conversation is named by, which sits on
             // the bands as readily as the code does.
             ("thread.folded", Ink.cyan),
+            // What a conversation is written in. Ordinary text, which is
+            // exactly why it was never measured -- and then a card put a
+            // tint under it.
+            ("text.body", Color(nsColor: .labelColor)),
+            ("text.secondary", Ink.secondary),
         ]
         // The ages that say something. `.fresh` says nothing and wears
         // no colour of its own, which is what lets a selected row turn
@@ -122,7 +127,29 @@ struct ContrastTests {
             // whatever it has painted. `RowTintTests` holds that rule.
             ("an added line", components(Color.green.opacity(0.14), appearance, over: page)),
             ("a removed line", components(Color.red.opacity(0.14), appearance, over: page)),
+        ] + cards(appearance, over: page)
+    }
+
+    /// The card a conversation is drawn on, in each of the colours it
+    /// comes in and at both of its strengths.
+    ///
+    /// Shut it is the stronger one, because then it is a single line
+    /// that has to be found; open it drops to a seventh of that so the
+    /// prose on it can be read. Both are grounds for the same text, so
+    /// both are measured.
+    private func cards(_ appearance: NSAppearance, over page: Shade) -> [(String, Shade)] {
+        let tints: [(String, Color)] = [
+            ("an open conversation", Ink.blue),
+            ("a settled conversation", Ink.gray),
+            ("an outdated conversation", Ink.orange),
+            ("a remark not sent yet", Ink.purple),
         ]
+        return tints.flatMap { name, tint in
+            [
+                ("\(name), shut", components(tint.opacity(0.18), appearance, over: page)),
+                ("\(name), open", components(tint.opacity(0.07), appearance, over: page)),
+            ]
+        }
     }
 
     // MARK: - The checks
