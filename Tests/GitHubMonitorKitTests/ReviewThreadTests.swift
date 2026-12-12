@@ -885,3 +885,68 @@ struct ConversationIndexTests {
         #expect(sorted.map(\.id) == ["placed", "adrift"])
     }
 }
+
+/// The rule a line wears because a conversation hangs off it.
+@MainActor
+@Suite("The colour of a line that carries conversations")
+struct ThreadSpineTests {
+    private func thread(resolved: Bool = false, outdated: Bool = false) -> ReviewThread {
+        ReviewThread(
+            id: UUID().uuidString, path: "a.swift", line: 1, side: .new,
+            isResolved: resolved, isOutdated: outdated,
+            comments: [IssueComment(
+                id: UUID().uuidString, author: "mira", avatarURL: nil,
+                createdAt: .now, body: "hm"
+            )]
+        )
+    }
+
+    /// A line with a settled conversation and an open one is a line with
+    /// work left on it. Grey there would say the opposite, which is the
+    /// whole failure this mark exists to prevent.
+    @Test("One conversation still wanting something colours the line")
+    func unsettledWins() {
+        #expect(
+            ReviewThread.tint(of: [thread(resolved: true), thread()])
+                == Ink.blue
+        )
+    }
+
+    @Test("All settled, and the line is as quiet as they are")
+    func allSettled() {
+        #expect(ReviewThread.tint(of: [thread(resolved: true)]) == Ink.gray)
+    }
+
+    @Test("An outdated conversation keeps its own colour")
+    func outdated() {
+        #expect(ReviewThread.tint(of: [thread(outdated: true)]) == Ink.orange)
+        // But one that still wants an answer about code that is still
+        // there is what the line is about.
+        #expect(ReviewThread.tint(of: [thread(outdated: true), thread()]) == Ink.blue)
+    }
+
+    /// The order GitHub hands conversations back in is not a judgement,
+    /// and a rule that read the first of them would have made it one.
+    @Test("The order they arrive in changes nothing")
+    func order() {
+        let pair = [thread(resolved: true), thread()]
+        #expect(ReviewThread.tint(of: pair) == ReviewThread.tint(of: pair.reversed()))
+    }
+
+    /// One conversation on a line is the common case, and the line must
+    /// not say something other than the conversation under it.
+    @Test("A line with one conversation wears that conversation's colour")
+    func single() {
+        for one in [
+            thread(), thread(resolved: true), thread(outdated: true),
+            thread(resolved: true, outdated: true),
+        ] {
+            #expect(ReviewThread.tint(of: [one]) == one.tint)
+        }
+    }
+
+    @Test("No conversation, no claim")
+    func none() {
+        #expect(ReviewThread.tint(of: []) == Ink.gray)
+    }
+}

@@ -76,6 +76,19 @@ struct SideBySidePatch: View {
                         cell(row, side: .new, width: width)
                     }
                     .fixedSize(horizontal: false, vertical: true)
+                    // The rule a conversation carries, continued up over
+                    // the line it is about -- at the row's left edge,
+                    // which is where the conversation's own starts, so
+                    // the two read as one block. On the row rather than
+                    // on a column: a thread hangs off the row here, the
+                    // same as the conversation below it spans both.
+                    .overlay(alignment: .leading) {
+                        if !row.carrying.isEmpty {
+                            Rectangle()
+                                .fill(ReviewThread.tint(of: row.carrying))
+                                .frame(width: 4)
+                        }
+                    }
 
                     if let writing {
                         drafting(row, writing: writing)
@@ -392,7 +405,12 @@ struct SideBySidePatch: View {
             case .hunk(let text): result.append(Row(id: result.count, kind: .hunk(text)))
             case .note(let text): result.append(Row(id: result.count, kind: .note(text)))
             case .pair(let left, let right):
-                result.append(Row(id: result.count, kind: .pair(left, right)))
+                result.append(
+                    Row(
+                        id: result.count, kind: .pair(left, right),
+                        carrying: anchors[index] ?? []
+                    )
+                )
             }
             if let here = anchors[index] {
                 result.append(Row(id: result.count, kind: .threads(here)))
@@ -518,6 +536,9 @@ struct SideBySidePatch: View {
 
         let id: Int
         let kind: Kind
+        /// The conversations hanging off this row, so the line can wear
+        /// the same rule they do. Empty for every row but a pair.
+        var carrying: [ReviewThread] = []
 
         var isHunk: Bool { if case .hunk = kind { true } else { false } }
     }

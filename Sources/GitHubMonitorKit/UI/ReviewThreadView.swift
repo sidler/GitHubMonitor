@@ -52,6 +52,10 @@ struct ReviewThreadView: View {
 
     private var isOpen: Bool { fold.isExpanded }
 
+    private var edge: some View {
+        Rectangle().fill(thread.tint).frame(height: 1)
+    }
+
     var body: some View {
         // A rule down the left rather than a box around everything. What
         // the box was for -- telling a remark apart from the code above
@@ -172,7 +176,22 @@ struct ReviewThreadView: View {
             .padding(.horizontal, 9)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .background(.quaternary.opacity(0.25))
+        // The band under a conversation carries the same colour as the
+        // rule beside it, rather than the flat grey it used to. Quaternary
+        // at a quarter is a couple of percent of the label colour, which
+        // among green and red diff bands is nothing: a settled thread read
+        // as one more line of code and people scrolled past it. A tint of
+        // the thread's own colour makes the row a band you cannot mistake
+        // for the file, and says which kind of remark it is while doing it.
+        .background(thread.tint.opacity(0.22))
+        // Hairlines top and bottom, in the colour at full strength. The
+        // band alone was not enough and the measurement says why: a wash
+        // has no edge, and among green and red diff rows an edgeless grey
+        // is the one thing the eye has no reason to stop on. Two lines
+        // close a bracket around the row for two points of height, which
+        // is the cheapest weight there is.
+        .overlay(alignment: .top) { edge }
+        .overlay(alignment: .bottom) { edge }
         .padding(.vertical, 1)
         // No dimming for the ones that are done. It was a flat quarter
         // off everything, text included, which is the one thing the

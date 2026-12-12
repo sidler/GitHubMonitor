@@ -1045,12 +1045,16 @@ struct PatchLines: View {
         // not fit in it, so the ones scrolled past were repainted every
         // time. Only what is on screen is built now.
         LazyVStack(alignment: .leading, spacing: 0) {
+            // Read once rather than per row: it is a computed property,
+            // and asking it inside the loop rebuilt the whole map for
+            // every line of the file.
+            let hanging = anchors
             ForEach(lines) { line in
                 if let gap = gaps[line.id] {
                     expanded(gap, digits: digits)
                 }
-                row(line, digits: digits)
-                if let here = anchors[line.id] {
+                row(line, digits: digits, carrying: hanging[line.id])
+                if let here = hanging[line.id] {
                     conversations(here)
                         .frame(width: column, alignment: .leading)
                         .zIndex(here.contains { boxes.isReplying(to: $0.id) } ? 1 : 0)
@@ -1265,7 +1269,9 @@ struct PatchLines: View {
         return nil
     }
 
-    private func row(_ line: PatchLine, digits: Int) -> some View {
+    private func row(
+        _ line: PatchLine, digits: Int, carrying here: [ReviewThread]? = nil
+    ) -> some View {
         let kind = DiffLineKind(line: line.text, insideHunk: line.insideHunk)
         let split = DiffWords.split(line.text, emphasis: line.emphasis)
         return HStack(alignment: .top, spacing: 0) {
@@ -1305,6 +1311,16 @@ struct PatchLines: View {
         // corners on this system, which made every added and removed line
         // look like a pill.
         .background(kind.background, in: Rectangle())
+        // The same rule a conversation carries down its own left edge,
+        // continued up over the line it is about. The two then read as
+        // one block, and a reader scrolling past sees the mark on the
+        // code rather than having to notice the prose under it. It sits
+        // in the dozen points of padding the gutter already leaves.
+        .overlay(alignment: .leading) {
+            if let here, !here.isEmpty {
+                Rectangle().fill(ReviewThread.tint(of: here)).frame(width: 4)
+            }
+        }
         // One element per line rather than one per coloured token.
         // Resolving the attributed text of every token is where nearly all
         // of the layout time went on a large diff: a thousand lines of

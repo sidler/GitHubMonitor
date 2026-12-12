@@ -101,6 +101,22 @@ extension ReviewThread {
         if isResolved { return Ink.gray }
         return Ink.blue
     }
+
+    /// The colour for a line that several conversations hang off.
+    ///
+    /// The most demanding of them wins, which on a line is the only
+    /// honest answer: a settled thread beside an open one is a line with
+    /// work left on it, and a grey rule there would say the opposite.
+    /// Asked of the set rather than of whichever thread came back first,
+    /// because the order GitHub returns them in is not a judgement.
+    ///
+    /// The three answers are `tint`'s own, and agree with it on every
+    /// line that carries a single conversation.
+    static func tint(of threads: [ReviewThread]) -> Color {
+        if threads.contains(where: { !$0.isResolved && !$0.isOutdated }) { return Ink.blue }
+        if threads.contains(where: \.isOutdated) { return Ink.orange }
+        return Ink.gray
+    }
 }
 
 extension LegendSymbol {
