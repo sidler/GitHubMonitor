@@ -73,21 +73,28 @@ struct ThreadBandTests {
             // card itself rather than a letter sitting on it -- and far
             // enough from the edge to clear both the inset the card is
             // held off by and the arc of its rounded corner.
-            let x = Int(width - ReviewThreadView.inset - ReviewThreadView.radius) - 6
-            let band = Int(above) + 8
-            let height = Int(view.bounds.height)
+            //
+            // In pixels, which is what the bitmap is read in -- twice the
+            // points on a Retina screen and the same on most others. Read
+            // in points, this sampled the right places only on a plain
+            // screen, and on a Retina one it measured empty space above
+            // the card and reported a conversation nobody could see.
+            let scale = CGFloat(rep.pixelsWide) / width
+            func pixel(_ points: CGFloat) -> Int { Int(points * scale) }
+            let x = pixel(width - ReviewThreadView.inset - ReviewThreadView.radius - 6)
+            let height = view.bounds.height
             read = [
-                rep.colorAt(x: x, y: 6),
-                rep.colorAt(x: x, y: band),
+                rep.colorAt(x: x, y: pixel(6)),
+                rep.colorAt(x: x, y: pixel(above + 8)),
                 // The added line is the last thing in the stack, so it
                 // ends where the view does.
-                rep.colorAt(x: x, y: height - 6),
+                rep.colorAt(x: x, y: pixel(height - 6)),
             ].map { $0 ?? .black }
             // The strongest thing anywhere down the conversation: its
             // edge, if it has one, and otherwise its band. What makes a
             // row findable while scrolling past it is its loudest pixel,
             // not its average.
-            strongest = (Int(above) - 2...Int(above) + 30)
+            strongest = (pixel(above - 2)...pixel(above + 30))
                 .compactMap { rep.colorAt(x: x, y: $0) }
                 .max { self.apart($0, read[0]) < self.apart($1, read[0]) } ?? read[1]
         }
