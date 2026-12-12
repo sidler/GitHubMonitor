@@ -154,6 +154,10 @@ struct LabelEditor<Row: View>: View {
             editing.controller.setLabel(
                 label, on: itemID, isPullRequest: isPullRequest, to: !isOn
             )
+            // Back to the whole list, which puts what the item carries at
+            // the top: after a pick, what you want to see is what is now
+            // on it, not the three labels you typed your way to.
+            typed.text = ""
         } label: {
             HStack(spacing: 6) {
                 Image(systemName: isOn ? "checkmark.circle.fill" : "circle")
