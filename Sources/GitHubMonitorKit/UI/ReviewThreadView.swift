@@ -52,23 +52,76 @@ struct ReviewThreadView: View {
 
     private var isOpen: Bool { fold.isExpanded }
 
-    private var edge: some View {
-        Rectangle().fill(thread.tint).frame(height: 1)
+    /// How far the card is held off the edge of the diff, and the radius
+    /// it is drawn with.
+    ///
+    /// The inset is shared: the mark on the code line a conversation
+    /// hangs off is drawn at the same distance from the edge, so the two
+    /// stand on one vertical line instead of nearly on one.
+    static let inset: CGFloat = 8
+    static let radius: CGFloat = 16
+    /// What the card leaves between its own edge and what is in it.
+    /// Concentric: the inner radius of anything drawn inside works out as
+    /// the outer radius less this, which is what keeps a rounded block
+    /// inside a rounded card from looking like two unrelated curves.
+    static let lining: CGFloat = 10
+    /// The radius anything drawn inside a card takes, so its curve is
+    /// the card's own curve seen from the inside. Concentric by
+    /// arithmetic rather than by a number somebody liked: six points,
+    /// because sixteen less the ten the card lines itself with is six.
+    static var innerRadius: CGFloat { radius - lining }
+
+    /// The card shape, and the shape of anything sitting inside one.
+    static func shape(_ radius: CGFloat) -> RoundedRectangle {
+        RoundedRectangle(cornerRadius: radius, style: .continuous)
     }
 
-    var body: some View {
-        // A rule down the left rather than a box around everything. What
-        // the box was for -- telling a remark apart from the code above
-        // it -- three points of colour do as well, and they say which
-        // kind of remark it is at the same time. The padding a box needs
-        // on four sides is most of what made a conversation of four
-        // replies taller than the hunk it was about.
-        HStack(alignment: .top, spacing: 0) {
-            Rectangle()
-                .fill(thread.tint)
-                .frame(width: 4)
+    private var card: RoundedRectangle { Self.shape(Self.radius) }
 
-            VStack(alignment: .leading, spacing: 4) {
+    /// The line between one person's remark and the next.
+    ///
+    /// Inset to where the text starts, past the picture -- the whole
+    /// width of the card is how a table of unrelated rows is divided,
+    /// and these are turns in one conversation. The system `Divider` is
+    /// no use here either way: it draws in the separator colour, a few
+    /// percent of the label colour meant for a plain window background,
+    /// and on the card's own tint it vanished.
+    private var separator: some View {
+        Rectangle()
+            .fill(thread.tint.opacity(0.35))
+            .frame(height: 1)
+            .padding(.leading, Self.avatar + 7)
+    }
+
+    static let avatar: CGFloat = 20
+    /// Where the text of a remark begins: past the picture of whoever
+    /// wrote it, so a remark is a picture with a column beside it rather
+    /// than a picture with a paragraph under it.
+    static let column: CGFloat = avatar + 7
+    /// How wide the text inside gets. Roughly ninety characters of the
+    /// body font, which is about where a line stops being comfortable to
+    /// come back from -- the row a conversation is drawn in is as wide as
+    /// the window, and on a wide screen a paragraph ran past a thousand
+    /// points.
+    ///
+    /// The cap is on the text and not on the card. Capping the card left
+    /// it ending partway across the second column of a side-by-side
+    /// diff, which reads as a card that failed to draw rather than as one
+    /// that chose its width. Full width, with the prose stopping short
+    /// inside it, the room left over is padding.
+    static let measure: CGFloat = 760
+
+    var body: some View {
+        // A card, held off the edges and rounded, rather than a band run
+        // edge to edge between two square rules.
+        //
+        // The rules were put there to be found while scrolling, and the
+        // measurement that chose them is still the one to beat -- but a
+        // closed outline does the same job with the same colour, and
+        // stops a remark reading as one more row of a table. The four
+        // points of padding a box costs is what the band was avoiding;
+        // at the width a diff has, that was the wrong economy.
+        VStack(alignment: .leading, spacing: 4) {
                 if thread.isResolved || thread.isOutdated {
                     Button {
                         withAnimation(.easeOut(duration: 0.15)) { fold.toggle() }
@@ -85,7 +138,7 @@ struct ReviewThreadView: View {
                             // space this is meant to avoid.
                             if !isOpen, !thread.preview.isEmpty {
                                 Text(thread.preview)
-                                    .foregroundStyle(Color(nsColor: .secondaryLabelColor))
+                                    .foregroundStyle(Ink.secondary)
                                     .lineLimit(1)
                                     .truncationMode(.tail)
                             }
@@ -125,7 +178,7 @@ struct ReviewThreadView: View {
                                     .foregroundStyle(
                                         index == context.count - 1
                                             ? Color(nsColor: .labelColor)
-                                            : Color(nsColor: .secondaryLabelColor)
+                                            : Ink.secondary
                                     )
                                     .lineLimit(1)
                                     .truncationMode(.tail)
@@ -134,7 +187,10 @@ struct ReviewThreadView: View {
                         }
                         .padding(.vertical, 3)
                         .padding(.horizontal, 5)
-                        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 4))
+                        .background(
+                            .quaternary.opacity(0.5),
+                            in: Self.shape(Self.innerRadius)
+                        )
                     }
 
                     // A hairline between replies, which the padding used
@@ -142,7 +198,7 @@ struct ReviewThreadView: View {
                     // putting something in its place ran one person's
                     // remark straight into the next one's.
                     ForEach(Array(thread.comments.enumerated()), id: \.element.id) { index, comment in
-                        if index > 0 { Divider() }
+                        if index > 0 { separator }
                         ReviewCommentView(comment: comment)
                     }
 
@@ -151,11 +207,11 @@ struct ReviewThreadView: View {
                         // has been said -- where it will appear once it
                         // is sent.
                         ForEach(replies) { reply in
-                            Divider()
-                            DraftRemarkView(comment: reply, writing: writing, boxes: boxes)
+                            separator
+                            DraftRemarkView(comment: reply, writing: writing, boxes: boxes, alone: false)
                         }
 
-                        Divider()
+                        separator
                         if isReplying, let box = boxes.box(at: DraftPlace(reply: thread)) {
                             DraftEditorView(
                                 path: thread.path,
@@ -172,27 +228,31 @@ struct ReviewThreadView: View {
                     }
                 }
             }
-            .padding(.vertical, 4)
-            .padding(.horizontal, 9)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        // The band under a conversation carries the same colour as the
-        // rule beside it, rather than the flat grey it used to. Quaternary
-        // at a quarter is a couple of percent of the label colour, which
-        // among green and red diff bands is nothing: a settled thread read
-        // as one more line of code and people scrolled past it. A tint of
-        // the thread's own colour makes the row a band you cannot mistake
-        // for the file, and says which kind of remark it is while doing it.
-        .background(thread.tint.opacity(0.22))
-        // Hairlines top and bottom, in the colour at full strength. The
-        // band alone was not enough and the measurement says why: a wash
-        // has no edge, and among green and red diff rows an edgeless grey
-        // is the one thing the eye has no reason to stop on. Two lines
-        // close a bracket around the row for two points of height, which
-        // is the cheapest weight there is.
-        .overlay(alignment: .top) { edge }
-        .overlay(alignment: .bottom) { edge }
-        .padding(.vertical, 1)
+        .frame(maxWidth: Self.measure, alignment: .leading)
+        .padding(Self.lining)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        // The band carries the same colour as the rule beside it, rather
+        // than the flat grey it used to: quaternary at a quarter is a
+        // couple of percent of the label colour, which among green and
+        // red diff bands is nothing, and a settled thread read as one
+        // more line of code.
+        //
+        // Two strengths, because the band has two jobs. Shut, it is a
+        // single line that has to be found while the page is moving, and
+        // the measurement in ThreadBandTests holds it to that. Open, it
+        // is the ground under somebody's paragraphs -- and the strength
+        // that makes one line findable makes four of them a wash nobody
+        // can read. Open, the finding is done by the rules bracketing it
+        // instead, which are at full strength and lose nothing.
+        .background(thread.tint.opacity(isOpen ? 0.07 : 0.18), in: card)
+        // The outline is what gets found. A wash has no edge, and among
+        // green and red diff rows an edgeless tint is the one thing the
+        // eye has no reason to stop on -- ThreadBandTests holds this to
+        // three times the distance an added line keeps from the
+        // background, shut and open alike.
+        .overlay { card.strokeBorder(thread.tint.opacity(0.7), lineWidth: 1) }
+        .padding(.horizontal, Self.inset)
+        .padding(.vertical, 3)
         // No dimming for the ones that are done. It was a flat quarter
         // off everything, text included, which is the one thing the
         // contrast of this app is not allowed to be casual about -- and
@@ -275,17 +335,22 @@ extension ReviewThreadView {
 }
 
 /// One remark, with who made it and when.
-private struct ReviewCommentView: View {
+struct ReviewCommentView: View {
     let comment: IssueComment
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            HStack(spacing: 6) {
-                AvatarView(url: comment.avatarURL, size: 16)
-                Text(comment.author).font(.caption.weight(.medium))
+        VStack(alignment: .leading, spacing: 5) {
+            // Who said it, at the size they said it in. The name used to
+            // be two points under the body and the time with it, which
+            // read as a caption on the remark rather than as its author
+            // -- and in a thread of four it was the one thing you had to
+            // squint at to follow who was answering whom.
+            HStack(spacing: 7) {
+                AvatarView(url: comment.avatarURL, size: ReviewThreadView.avatar)
+                Text(comment.author).font(.callout.weight(.semibold))
                 Text(RelativeTime.string(for: comment.createdAt))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(.callout)
+                    .foregroundStyle(Ink.secondary)
                 Spacer(minLength: 0)
             }
             // Rendered rather than printed: review comments carry code
@@ -294,7 +359,15 @@ private struct ReviewCommentView: View {
             // nobody can read.
             MarkdownText(source: comment.body, overflowNote: "")
                 .font(.callout)
+                // Under the name rather than under the picture: the
+                // indent is what makes one person's turn a block.
+                .padding(.leading, ReviewThreadView.column)
         }
+        // Air of its own, so the hairline between two remarks separates
+        // two blocks rather than touching both. Four points, not the
+        // eight a box would want: a conversation still has to be shorter
+        // than the hunk it is about.
+        .padding(.vertical, 4)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
@@ -325,7 +398,7 @@ struct OutdatedThreadsView: View {
                     Spacer(minLength: 0)
                 }
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Ink.secondary)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)

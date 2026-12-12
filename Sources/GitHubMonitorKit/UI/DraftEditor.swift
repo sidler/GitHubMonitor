@@ -334,14 +334,14 @@ struct DraftRemarkView: View {
     let comment: DraftComment
     let writing: DraftWriting
     let boxes: DraftBoxes
+    /// Whether this stands on its own in the diff, or is a reply inside
+    /// a conversation that is already a card. A card inside a card is
+    /// two outlines saying the same thing; nested, the separator above
+    /// it has already said where it starts.
+    var alone = true
 
     var body: some View {
-        HStack(alignment: .top, spacing: 0) {
-            Rectangle()
-                .fill(Ink.purple)
-                .frame(width: 4)
-
-            VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
                     Image(systemName: comment.isSuggested ? "sparkles" : "pencil.line")
                         .font(.caption2)
@@ -352,7 +352,7 @@ struct DraftRemarkView: View {
                     if let first = comment.startLine {
                         Text("lines \(first)\u{2013}\(comment.line)")
                             .font(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Ink.secondary)
                     }
                     Spacer(minLength: 0)
 
@@ -372,16 +372,21 @@ struct DraftRemarkView: View {
                 .controlSize(.small)
                 .buttonStyle(.accessoryBar)
 
-                MarkdownText(source: comment.body, overflowNote: "")
-                    .font(.callout)
-            }
-            .padding(.vertical, 4)
-            .padding(.horizontal, 9)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            MarkdownText(source: comment.body, overflowNote: "")
+                .font(.callout)
         }
-        .background(.quaternary.opacity(0.25))
-        .padding(.vertical, 1)
+        .frame(maxWidth: ReviewThreadView.measure, alignment: .leading)
+        .padding(alone ? ReviewThreadView.lining : 0)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(alone ? Ink.purple.opacity(0.07) : .clear, in: shape)
+        .overlay {
+            if alone { shape.strokeBorder(Ink.purple.opacity(0.7), lineWidth: 1) }
+        }
+        .padding(.horizontal, alone ? ReviewThreadView.inset : 0)
+        .padding(.vertical, alone ? 3 : 4)
     }
+
+    private var shape: RoundedRectangle { ReviewThreadView.shape(ReviewThreadView.radius) }
 }
 
 /// The box a remark is written in.
@@ -413,18 +418,16 @@ struct DraftEditorView: View {
     }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 0) {
-            Rectangle()
-                .fill(Ink.purple)
-                .frame(width: 4)
-
-            VStack(alignment: .leading, spacing: 4) {
+        // The same card the remark will be once it is written, in the
+        // same violet: what you are looking at while you type is where
+        // what you type will sit.
+        VStack(alignment: .leading, spacing: 6) {
                 if startLine != nil || canSuggest {
                     HStack(spacing: 8) {
                         if let startLine {
                             Text("Lines \(startLine)\u{2013}\(line)")
                                 .font(.caption.monospacedDigit())
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Ink.secondary)
                         }
                         if canSuggest {
                             Button(action: suggest) {
@@ -460,24 +463,32 @@ struct DraftEditorView: View {
                 // The one that sends comes first, nearest the text, with
                 // Cancel behind it: that is the order of how often they
                 // are pressed, not the order a sheet would put them in.
-                HStack(spacing: 10) {
+                HStack(spacing: 8) {
+                    // The one that sends is the one that looks like it.
+                    // Two plain words side by side made the pair read as
+                    // a choice between equals, which they are not.
                     Button(label) { save() }
+                        .buttonStyle(.borderedProminent)
                         .disabled(!canSave)
                     Button("Cancel") { boxes.shut(box.place) }
+                        .buttonStyle(.bordered)
                     Spacer(minLength: 8)
                     Text("Kept until you send the review")
                         .font(.caption2)
-                        .foregroundStyle(Color(nsColor: .secondaryLabelColor))
+                        .foregroundStyle(Ink.secondary)
                 }
                 .controlSize(.small)
-            }
-            .padding(.vertical, 4)
-            .padding(.horizontal, 9)
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .background(.quaternary.opacity(0.25))
-        .padding(.vertical, 1)
+        .frame(maxWidth: ReviewThreadView.measure, alignment: .leading)
+        .padding(ReviewThreadView.lining)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Ink.purple.opacity(0.07), in: shape)
+        .overlay { shape.strokeBorder(Ink.purple.opacity(0.7), lineWidth: 1) }
+        .padding(.horizontal, ReviewThreadView.inset)
+        .padding(.vertical, 3)
     }
+
+    private var shape: RoundedRectangle { ReviewThreadView.shape(ReviewThreadView.radius) }
 
     /// What will be sent, read the way it will be read.
     private var preview: some View {
@@ -495,11 +506,11 @@ struct DraftEditorView: View {
         }
         .frame(minHeight: 60)
         .background(
-            RoundedRectangle(cornerRadius: 5)
+            ReviewThreadView.shape(ReviewThreadView.innerRadius)
                 .fill(Color(nsColor: .textBackgroundColor))
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 5)
+            ReviewThreadView.shape(ReviewThreadView.innerRadius)
                 .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 1)
         )
     }
@@ -623,11 +634,11 @@ struct MentioningBox: View {
         // without clicking to find out. Paper under it and a real border
         // round it.
         .background(
-            RoundedRectangle(cornerRadius: 5)
+            ReviewThreadView.shape(ReviewThreadView.innerRadius)
                 .fill(Color(nsColor: .textBackgroundColor))
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 5)
+            ReviewThreadView.shape(ReviewThreadView.innerRadius)
                 .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 1)
         )
         // An overlay, not something in the stack: the list has to be able

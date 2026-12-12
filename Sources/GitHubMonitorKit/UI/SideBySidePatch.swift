@@ -84,9 +84,14 @@ struct SideBySidePatch: View {
                     // same as the conversation below it spans both.
                     .overlay(alignment: .leading) {
                         if !row.carrying.isEmpty {
-                            Rectangle()
+                            // A capsule at the card's own inset, so the
+                            // mark and the outline below it stand on one
+                            // vertical line.
+                            Capsule()
                                 .fill(ReviewThread.tint(of: row.carrying))
-                                .frame(width: 4)
+                                .frame(width: 3)
+                                .padding(.vertical, 1)
+                                .padding(.leading, ReviewThreadView.inset)
                         }
                     }
 

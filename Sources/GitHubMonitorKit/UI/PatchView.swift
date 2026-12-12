@@ -1318,7 +1318,7 @@ struct PatchLines: View {
         // in the dozen points of padding the gutter already leaves.
         .overlay(alignment: .leading) {
             if let here, !here.isEmpty {
-                Rectangle().fill(ReviewThread.tint(of: here)).frame(width: 4)
+                mark(ReviewThread.tint(of: here))
             }
         }
         // One element per line rather than one per coloured token.
@@ -1328,6 +1328,19 @@ struct PatchLines: View {
         // every frame of a scroll.
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: line.text))
+    }
+
+    /// The mark on a line a conversation hangs off.
+    ///
+    /// A capsule at the card's own inset rather than a bar against the
+    /// window edge, so the mark and the outline below it stand on one
+    /// vertical line. Square against the edge, it read as a scrollbar.
+    private func mark(_ tint: Color) -> some View {
+        Capsule()
+            .fill(tint)
+            .frame(width: 3)
+            .padding(.vertical, 1)
+            .padding(.leading, ReviewThreadView.inset)
     }
 
     /// The two numbers, old then new, before the line itself.

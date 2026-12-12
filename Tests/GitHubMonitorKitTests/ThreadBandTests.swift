@@ -70,8 +70,10 @@ struct ThreadBandTests {
             guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
             view.cacheDisplay(in: view.bounds, to: rep)
             // Well to the right of the prose, so what is sampled is the
-            // band itself rather than a letter sitting on it.
-            let x = Int(width) - 12
+            // card itself rather than a letter sitting on it -- and far
+            // enough from the edge to clear both the inset the card is
+            // held off by and the arc of its rounded corner.
+            let x = Int(width - ReviewThreadView.inset - ReviewThreadView.radius) - 6
             let band = Int(above) + 8
             let height = Int(view.bounds.height)
             read = [
@@ -106,6 +108,25 @@ struct ThreadBandTests {
     func settled() {
         for name in [NSAppearance.Name.aqua, .darkAqua] {
             let got = sampled(thread(resolved: true), appearance: name)
+            let loudest = apart(got.strongest, got.background)
+            let added = apart(got.added, got.background)
+            let said = "\(name.rawValue): the conversation's loudest pixel is "
+                + "\(loudest) from the background, an added line \(added)"
+            #expect(loudest >= added * 3, Comment(rawValue: said))
+        }
+    }
+
+    /// Open, the band drops to a seventh of its strength: what makes a
+    /// single shut line findable makes four paragraphs a wash nobody can
+    /// read. The finding is then the rules bracketing the conversation,
+    /// and this is what says they are still doing it -- take them away
+    /// and an open thread goes as quiet as the wash that replaced them.
+    @Test("An open conversation is as easy to find as a shut one")
+    func open() {
+        for name in [NSAppearance.Name.aqua, .darkAqua] {
+            // Outdated rather than resolved, because that is the one the
+            // fold leaves open while still drawing a header.
+            let got = sampled(thread(outdated: true), appearance: name)
             let loudest = apart(got.strongest, got.background)
             let added = apart(got.added, got.background)
             let said = "\(name.rawValue): the conversation's loudest pixel is "
