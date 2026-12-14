@@ -76,7 +76,6 @@ struct ReviewThreadView: View {
         RoundedRectangle(cornerRadius: radius, style: .continuous)
     }
 
-    private var card: RoundedRectangle { Self.shape(Self.radius) }
 
     /// The line between one person's remark and the next.
     ///
@@ -244,13 +243,12 @@ struct ReviewThreadView: View {
         // that makes one line findable makes four of them a wash nobody
         // can read. Open, the finding is done by the rules bracketing it
         // instead, which are at full strength and lose nothing.
-        .background(thread.tint.opacity(isOpen ? 0.07 : 0.18), in: card)
         // The outline is what gets found. A wash has no edge, and among
         // green and red diff rows an edgeless tint is the one thing the
         // eye has no reason to stop on -- ThreadBandTests holds this to
         // three times the distance an added line keeps from the
         // background, shut and open alike.
-        .overlay { card.strokeBorder(thread.tint.opacity(0.7), lineWidth: 1) }
+        .cardGround(thread.tint, wash: isOpen ? 0.07 : 0.18)
         .padding(.horizontal, Self.inset)
         .padding(.vertical, 3)
         // No dimming for the ones that are done. It was a flat quarter
@@ -423,3 +421,19 @@ struct OutdatedThreadsView: View {
     }
 }
 
+
+extension View {
+    /// The ground a card stands on: a wash of its colour and an outline.
+    ///
+    /// Both behind what the card holds, the outline included. Drawn in
+    /// front, as it was, the outline crossed anything that reaches past
+    /// the card's edge -- the list of names an `@` opens floats down over
+    /// the rows below, and the card's own border ran straight through it.
+    func cardGround(_ tint: Color, wash: Double) -> some View {
+        let shape = ReviewThreadView.shape(ReviewThreadView.radius)
+        return background {
+            shape.fill(tint.opacity(wash))
+                .overlay { shape.strokeBorder(tint.opacity(0.7), lineWidth: 1) }
+        }
+    }
+}

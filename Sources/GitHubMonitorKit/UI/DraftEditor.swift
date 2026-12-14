@@ -378,15 +378,11 @@ struct DraftRemarkView: View {
         .frame(maxWidth: ReviewThreadView.measure, alignment: .leading)
         .padding(alone ? ReviewThreadView.lining : 0)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(alone ? Ink.purple.opacity(0.07) : .clear, in: shape)
-        .overlay {
-            if alone { shape.strokeBorder(Ink.purple.opacity(0.7), lineWidth: 1) }
-        }
+        .cardGround(alone ? Ink.purple : .clear, wash: 0.07)
         .padding(.horizontal, alone ? ReviewThreadView.inset : 0)
         .padding(.vertical, alone ? 3 : 4)
     }
 
-    private var shape: RoundedRectangle { ReviewThreadView.shape(ReviewThreadView.radius) }
 }
 
 /// The box a remark is written in.
@@ -482,13 +478,11 @@ struct DraftEditorView: View {
         .frame(maxWidth: ReviewThreadView.measure, alignment: .leading)
         .padding(ReviewThreadView.lining)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Ink.purple.opacity(0.07), in: shape)
-        .overlay { shape.strokeBorder(Ink.purple.opacity(0.7), lineWidth: 1) }
+        .cardGround(Ink.purple, wash: 0.07)
         .padding(.horizontal, ReviewThreadView.inset)
         .padding(.vertical, 3)
     }
 
-    private var shape: RoundedRectangle { ReviewThreadView.shape(ReviewThreadView.radius) }
 
     /// What will be sent, read the way it will be read.
     private var preview: some View {
