@@ -42,9 +42,9 @@ struct BarSymbol<Content: View>: View {
 ///
 /// Not the system's arrangement, which sets the words on the symbol's own
 /// baseline -- and every symbol keeps its baseline somewhere different.
-/// A sparkle and a page with a lens put "First pass" and "Full review" a
-/// point apart, measured at the bottom of each label's first letter. The
-/// bar centres everything else in its row, so its labels centre too.
+/// Two buttons with different symbols set their words a point apart,
+/// measured at the bottom of each label's first letter. The bar centres
+/// everything else in its row, so its labels centre too.
 struct BarLabelStyle: LabelStyle {
     func makeBody(configuration: Configuration) -> some View {
         HStack(alignment: .center, spacing: 5) {
@@ -159,7 +159,7 @@ struct FullReviewButton: View {
         switch run?.ending {
         case .failed: "exclamationmark.triangle"
         case .done(let remarks, let notes, _, _) where remarks + notes == 0: "checkmark"
-        default: "doc.text.magnifyingglass"
+        default: "sparkles"
         }
     }
 

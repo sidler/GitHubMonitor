@@ -386,7 +386,6 @@ public final class MainWindowController: NSObject, NSWindowDelegate, NSToolbarDe
                 )
             },
             draft: state.reviewDrafts[opened.pullRequestID],
-            firstPassBrief: state.settings.firstPassBrief,
             fullReview: item.map { item in
                 FullReviewControl(
                     run: { [state] in state.fullReviews[item.id] },
@@ -419,12 +418,6 @@ public final class MainWindowController: NSObject, NSWindowDelegate, NSToolbarDe
                     },
                     setResolved: { [controller] thread, resolved in
                         controller.setResolved(resolved, thread: thread, in: item.id)
-                    },
-                    suggest: { [controller] path, line, side, body in
-                        controller.addRemark(
-                            to: item, path: path, line: line, side: side,
-                            body: body, suggested: true
-                        )
                     },
                     mentioning: Mentioning(
                         ask: { [controller] query in

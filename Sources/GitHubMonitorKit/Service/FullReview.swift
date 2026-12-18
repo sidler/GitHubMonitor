@@ -95,16 +95,14 @@ public struct FullReviewRun: Equatable, Sendable {
 
 /// A deep reading of a pull request, with the whole repository open.
 ///
-/// Where `FirstPass` reads the diff and nothing else, this checks the
-/// pull request out at its own commit and lets Claude Code read the
-/// codebase around it: the callers of what changed, the tests, the
+/// It checks the pull request out at its own commit and lets Claude Code
+/// read the codebase around it: the callers of what changed, the tests, the
 /// conventions the project already follows. Read only -- the tools that
 /// run anything are not there to be asked for, because a pull request is
 /// code somebody else wrote, and its tests and build scripts are part of
 /// it.
 ///
-/// What comes back is proposed, never sent, the same as a first pass:
-/// remarks on the diff's lines, a draft of what the review says about
+/// What comes back is proposed, never sent: remarks on the diff's lines, a draft of what the review says about
 /// the whole, and notes about code elsewhere.
 public enum FullReview {
     /// At most this many remarks on the diff, and this many notes about
@@ -134,9 +132,9 @@ public enum FullReview {
 
     /// What a full review is told to look for.
     ///
-    /// The starting point for its own brief in Settings, which is kept
-    /// apart from the first pass's: what a deep reading should look for
-    /// is a different question from what a glance should flag.
+    /// The starting point for its brief in Settings. Editable because what
+    /// a useful remark is differs by team: a project whose reviews are
+    /// written in German wants German remarks.
     public static let defaultBrief = """
         You are reviewing a pull request with the whole repository checked \
         out at the pull request's own commit in the current directory. A \
@@ -159,8 +157,11 @@ public enum FullReview {
         - Write in English.
         """
 
-    /// The part the app does not let go of, for the same reason
-    /// `FirstPass.shape` is kept out of its brief.
+    /// The part the app does not let go of.
+    ///
+    /// Kept out of the brief because the answer has to be read by a
+    /// parser: a brief that could drop this would stop the whole feature
+    /// working, and silently -- every review coming back empty.
     static let shape = """
         Answer with JSON and nothing else, in this shape:
 
@@ -179,7 +180,7 @@ public enum FullReview {
     static func prompt(for files: [ChangedFile], brief: String = defaultBrief) -> String {
         let asked = brief.trimmingCharacters(in: .whitespacesAndNewlines)
         var parts = [asked.isEmpty ? defaultBrief : asked, "", shape, ""]
-        parts += FirstPass.patches(of: files)
+        parts += ClaudeCode.patches(of: files)
         return parts.joined(separator: "\n")
     }
 
@@ -188,13 +189,13 @@ public enum FullReview {
     static func outcome(
         in output: Data, lines: (String) -> Set<Int>
     ) throws -> Outcome {
-        let (answer, cost) = try FirstPass.answer(in: output)
+        let (answer, cost) = try ClaudeCode.answer(in: output)
         guard let object = try? JSONSerialization.jsonObject(
-                with: Data(FirstPass.unfenced(answer).utf8)
+                with: Data(ClaudeCode.unfenced(answer).utf8)
               ) as? [String: Any]
-        else { throw FirstPass.Failure.unreadable }
+        else { throw ClaudeCode.Failure.unreadable }
 
-        let remarks = FirstPass.remarks(
+        let remarks = ClaudeCode.remarks(
             from: object["remarks"] as? [[String: Any]] ?? [], most: mostRemarks, lines: lines
         )
         let notes: [ProposedNote] = (object["notes"] as? [[String: Any]] ?? [])
@@ -251,7 +252,7 @@ public enum FullReview {
         on files: [ChangedFile], in tree: URL, brief: String = defaultBrief,
         onActivity: @escaping @Sendable (ReviewActivity) -> Void = { _ in }
     ) async throws -> Outcome {
-        guard let executable = FirstPass.executable() else { throw FirstPass.Failure.notInstalled }
+        guard let executable = ClaudeCode.executable() else { throw ClaudeCode.Failure.notInstalled }
 
         let outcome = try await Shell.run(
             executable,
@@ -271,8 +272,8 @@ public enum FullReview {
                 for activity in activities(in: line, under: tree) { onActivity(activity) }
             }
         )
-        guard outcome.status == 0 else { throw FirstPass.Failure.failed(outcome.why) }
-        guard let result = result(in: outcome.output) else { throw FirstPass.Failure.unreadable }
+        guard outcome.status == 0 else { throw ClaudeCode.Failure.failed(outcome.why) }
+        guard let result = result(in: outcome.output) else { throw ClaudeCode.Failure.unreadable }
 
         return try self.outcome(in: result) { path in
             guard let patch = files.first(where: { $0.path == path })?.patch else { return [] }

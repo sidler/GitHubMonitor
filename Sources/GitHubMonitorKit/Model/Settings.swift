@@ -386,18 +386,9 @@ public final class Settings {
         didSet { store.set(notificationGrouping.rawValue, forKey: Key.notificationGrouping) }
     }
 
-    /// What a first pass is told to look for, beyond the shape of its
-    /// answer.
-    ///
-    /// Empty means the default, so clearing the box is a way back rather
-    /// than a way to send a diff with no instructions attached to it.
-    public var firstPassBrief: String {
-        didSet { store.set(firstPassBrief, forKey: Key.firstPassBrief) }
-    }
-
-    /// What a full review is told to look for. Its own, apart from the
-    /// first pass's: a deep reading and a glance ask different things.
-    /// Empty means the default, the same as the first pass's box.
+    /// What a full review is told to look for, beyond the shape of its
+    /// answer. Empty means the default, so clearing the box is a way back
+    /// rather than a way to send a diff with no instructions.
     public var fullReviewBrief: String {
         didSet { store.set(fullReviewBrief, forKey: Key.fullReviewBrief) }
     }
@@ -413,11 +404,11 @@ public final class Settings {
 
     public init(store: UserDefaults = .standard) {
         self.store = store
-        firstPassBrief = store.string(forKey: Key.firstPassBrief) ?? FirstPass.defaultBrief
         fullReviewBrief = store.string(forKey: Key.fullReviewBrief) ?? FullReview.defaultBrief
         fullReviewRoot = store.string(forKey: Key.fullReviewRoot) ?? ""
-        // The folder a first pass used to read a checkout from. Gone with
-        // the feature: it read whatever branch was checked out there.
+        // What the first pass kept, gone with it: the brief it asked with,
+        // and the folder it read whatever branch was checked out in.
+        store.removeObject(forKey: Key.firstPassBrief)
         store.removeObject(forKey: Key.firstPassCheckouts)
         statusBarStyle =
             (store.string(forKey: Key.statusBarStyle).flatMap(StatusBarStyle.init(rawValue:))) ?? .separate

@@ -11,11 +11,6 @@ struct DraftWriting {
     let change: (_ id: UUID, _ body: String) -> Void
     let remove: (_ id: UUID) -> Void
     let setResolved: (_ thread: ReviewThread, _ resolved: Bool) -> Void
-    /// Puts a remark a first pass proposed into the draft, marked as a
-    /// proposal. Separate from `add` because the two differ in who wrote
-    /// the words, which is the one thing about a remark that must not be
-    /// guessed from its contents.
-    var suggest: ((_ path: String, _ line: Int, _ side: ReviewThread.Side, _ body: String) -> Void)?
     /// Who can be named with an `@` while writing. Nil leaves the editor
     /// a plain box, which is what it was.
     var mentioning: Mentioning?

@@ -2,7 +2,7 @@ import Foundation
 
 /// Starts a program and waits for it without holding a thread hostage.
 ///
-/// What `FirstPass` did inline -- run, read both pipes to the end, wait --
+/// Running a program inline -- run, read both pipes to the end, wait --
 /// is fine for a few seconds and wrong for a few minutes: it parks a
 /// thread of the shared pool for as long as the program runs, and nothing
 /// can stop it short of the program finishing. A full review reads a

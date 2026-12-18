@@ -27,8 +27,8 @@ public struct DraftComment: Identifiable, Hashable, Sendable, Codable {
     public let replyTo: String?
     public var body: String
     public var writtenAt: Date
-    /// Whether a first pass proposed this rather than somebody writing
-    /// it. Nil in a draft written before first passes existed, which is
+    /// Whether a reading proposed this rather than somebody writing it.
+    /// Nil in a draft written before proposed remarks existed, which is
     /// what those drafts are: every word of them was typed.
     ///
     /// Optional for the same reason `replyTo` is -- a missing field

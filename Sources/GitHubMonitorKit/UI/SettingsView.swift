@@ -31,12 +31,8 @@ struct SettingsView: View {
                 .tabItem { Label("General", systemImage: "gearshape") }
                 .tag(SettingsTab.general)
 
-            FirstPassSettingsView(settings: state.settings)
-                .tabItem { Label("First pass", systemImage: "sparkles") }
-                .tag(SettingsTab.firstPass)
-
             FullReviewSettingsView(settings: state.settings)
-                .tabItem { Label("Full review", systemImage: "doc.text.magnifyingglass") }
+                .tabItem { Label("Full review", systemImage: "sparkles") }
                 .tag(SettingsTab.fullReview)
 
             RequestsSettingsView(state: state)
@@ -47,32 +43,11 @@ struct SettingsView: View {
     }
 }
 
-/// What a first pass asks for.
-///
-/// Its own page rather than a section under General: the box is a dozen
-/// lines of prose somebody edits, and every other setting on that page is
-/// a switch or a number. Squeezed in among them it pushed the diff
-/// settings below the fold and still had no room to be read in.
-private struct FirstPassSettingsView: View {
-    @Bindable var settings: Settings
-
-    var body: some View {
-        Form {
-            BriefSection(
-                explanation: "What *First pass* asks for when it has Claude Code read a diff. It reads the diff alone \u{2014} for the code around it, use *Full review*. The shape of the answer stays with the app; this is the brief: what to look for, how much to say, and which language to say it in.",
-                brief: $settings.firstPassBrief,
-                standard: FirstPass.defaultBrief
-            )
-        }
-        .formStyle(.grouped)
-    }
-}
-
 /// Where the clones live, and what a full review asks for.
 ///
-/// A page of its own for the same reason the first pass has one, and
-/// apart from it because the two briefs ask different things: a glance
-/// and a deep reading look for different trouble.
+/// Its own page rather than a section under General: the brief is a
+/// dozen lines of prose somebody edits, and every other setting there is
+/// a switch or a number.
 private struct FullReviewSettingsView: View {
     @Bindable var settings: Settings
 

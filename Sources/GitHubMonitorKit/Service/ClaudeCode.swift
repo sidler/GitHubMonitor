@@ -1,6 +1,6 @@
 import Foundation
 
-/// One remark a first pass proposes.
+/// One remark a reading proposes.
 ///
 /// Not a `DraftComment` yet: it has no identity and no place in a review
 /// until somebody's draft takes it, and a reading that proposes a line
@@ -8,8 +8,8 @@ import Foundation
 public struct ProposedRemark: Hashable, Sendable {
     public let path: String
     /// A line on the new side of the diff, which is the only side a
-    /// first pass is asked to speak about -- a remark on a removed line
-    /// is about code that is going away.
+    /// reading is asked to speak about -- a remark on a removed line is
+    /// about code that is going away.
     public let line: Int
     /// One of the Conventional Comments words, where one was offered.
     /// Put on the body as a badge, so a proposed remark reads the way a
@@ -25,19 +25,20 @@ public struct ProposedRemark: Hashable, Sendable {
     }
 }
 
-/// A first reading of a diff, done by Claude Code on this machine.
+/// Claude Code on this machine: finding it, handing it a diff, and
+/// reading back what it says.
 ///
 /// Claude Code rather than the Anthropic API directly, because that is
 /// what the people who would use this already have: their own sign-in,
 /// their own bill, their own model choice. The app holds no key of its
 /// own and sends nothing anywhere -- it starts a program the user
-/// installed, hands it the diff it is already showing, and reads back
-/// what it says.
+/// installed and reads back what it says. What it says is proposed,
+/// never sent: it lands in the draft beside anything typed by hand.
 ///
-/// What comes back is proposed, never sent. It lands in the same draft
-/// as anything typed by hand, marked as a suggestion, and every remark
-/// can be edited or thrown away before the review goes out.
-public enum FirstPass {
+/// What the full review asks is in `FullReview`; this is what any
+/// reading needs whatever it asks. It was the first pass's own until
+/// the first pass went, and kept because the full review stands on it.
+public enum ClaudeCode {
     public enum Failure: LocalizedError {
         case notInstalled
         case failed(String)
@@ -50,18 +51,12 @@ public enum FirstPass {
             case .failed(let why):
                 why
             case .unreadable:
-                "The first pass did not come back as a list of remarks."
+                "Claude Code's answer did not come back as a list of remarks."
             }
         }
     }
 
     /// At most this many remarks are asked for.
-    ///
-    /// A first pass that returns twenty nitpicks is switched off after
-    /// the third time somebody reads it. Few and worth reading beats
-    /// thorough, because the thorough one does not get read.
-    public static let most = 8
-
     /// How much of the diff is sent.
     ///
     /// shortcut: the files past this are left out and named rather than
@@ -90,66 +85,13 @@ public enum FirstPass {
         "~/.claude/local/claude",
     ]
 
-    // MARK: - What it is asked
-
-    /// What a first pass is told to look for.
-    ///
-    /// The starting point for the brief in Settings, and what is used
-    /// when somebody empties that box. Editable because what a useful
-    /// first remark is differs by team: a project whose reviews are
-    /// written in German wants German remarks, and a team with a
-    /// convention of its own wants it named here rather than explained
-    /// again on every pull request.
-    public static let defaultBrief = """
-        You are doing a first pass over a pull request's diff. A person \
-        will read every remark you write before any of it is sent, so \
-        write what is worth their attention and nothing else.
-
-        - At most \(most) remarks. Fewer is better. Nothing at all is a \
-        valid answer for a diff with nothing worth saying about it.
-        - Only about lines this diff adds or changes. Not about code that \
-        was already there, not about the style of the project, not about \
-        tests that do not exist.
-        - No praise, no summaries of what the code does, no restating the \
-        change back. A remark exists to change something.
-        - One or two sentences each. Say the problem, not the history of \
-        your reasoning.
-        - Write the remarks in English.
-        """
-
-    /// The part the app does not let go of.
-    ///
-    /// Kept out of the brief because the answer has to be read by a
-    /// parser: a brief that could drop this would stop the whole feature
-    /// working, and it would do it silently -- every pass coming back
-    /// empty with nothing to say why.
-    static let shape = """
-        Answer with JSON and nothing else, in this shape:
-
-        {"remarks":[{"path":"...","line":12,"label":"issue","body":"..."}]}
-
-        `path` is a file in the diff below. `line` is a line number on \
-        that file's new side, as the diff numbers it -- a remark on a \
-        line you cannot number is one GitHub will refuse. `label` is one \
-        of issue, question, suggestion, nitpick. `body` is \
-        GitHub-flavoured markdown.
-        """
-
-    /// The instructions, then the diff, then whatever did not fit.
-    static func prompt(
-        for files: [ChangedFile], brief: String = defaultBrief, budget: Int = budget
-    ) -> String {
-        let asked = brief.trimmingCharacters(in: .whitespacesAndNewlines)
-        let parts = [asked.isEmpty ? defaultBrief : asked, "", shape, ""]
-            + patches(of: files, budget: budget)
-        return parts.joined(separator: "\n")
-    }
+    // MARK: - What it is handed
 
     /// Each file's patch under its name, as far as the budget reaches,
     /// and a line naming whatever was left out.
     ///
-    /// Shared with the full review, which is handed the same diff to know
-    /// what changed before it goes and reads the code around it.
+    /// The diff goes in the prompt so the reading knows what changed
+    /// before it goes and reads the code around it.
     static func patches(of files: [ChangedFile], budget: Int = budget) -> [String] {
         var parts: [String] = []
         var spent = 0
@@ -177,25 +119,14 @@ public enum FirstPass {
 
     // MARK: - What comes back
 
-    /// The remarks inside what `claude -p --output-format json` printed.
+    /// The model's own text out of the CLI's envelope, and what the run
+    /// cost where the envelope says.
     ///
     /// Two layers, because there are two: the CLI's own envelope, which
     /// says whether the run worked, and inside its `result` string the
     /// answer itself. The answer is asked for as bare JSON and arrives
     /// that way most of the time; a fence around it is common enough to
-    /// be worth stepping over rather than failing on.
-    static func remarks(
-        in output: Data, lines: (String) -> Set<Int>
-    ) throws -> [ProposedRemark] {
-        let (answer, _) = try self.answer(in: output)
-        guard let object = try? JSONSerialization.jsonObject(with: Data(unfenced(answer).utf8)),
-            let found = (object as? [String: Any])?["remarks"] as? [[String: Any]]
-        else { throw Failure.unreadable }
-        return remarks(from: found, most: most, lines: lines)
-    }
-
-    /// The model's own text out of the CLI's envelope, and what the run
-    /// cost where the envelope says.
+    /// be worth stepping over rather than failing on -- see `unfenced`.
     static func answer(in output: Data) throws -> (text: String, cost: Double?) {
         guard
             let envelope = try? JSONSerialization.jsonObject(with: output) as? [String: Any]
@@ -239,45 +170,5 @@ public enum FirstPass {
         let body = text.drop(while: { $0 != "\n" }).dropFirst()
         guard let fence = body.range(of: "```", options: .backwards) else { return String(body) }
         return String(body[..<fence.lowerBound])
-    }
-
-    // MARK: - Doing it
-
-    /// Reads the diff and says what it would remark on.
-    ///
-    /// Run in an empty directory with the code-running tools off and no
-    /// MCP servers: the diff is in the prompt, so there is nothing for a
-    /// tool to go and find. Reading the code around the diff is the full
-    /// review's job, which checks the pull request out at its own commit
-    /// -- a first pass pointed at a checkout read whatever happened to be
-    /// checked out there, which was usually some other branch.
-    public static func run(
-        on files: [ChangedFile], brief: String = defaultBrief
-    ) async throws -> [ProposedRemark] {
-        guard let executable = executable() else { throw Failure.notInstalled }
-
-        let room = FileManager.default.temporaryDirectory
-            .appendingPathComponent("first-pass-\(UUID().uuidString)")
-        try? FileManager.default.createDirectory(at: room, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: room) }
-
-        let outcome = try await Shell.run(
-            executable,
-            [
-                "-p",
-                "--output-format", "json",
-                "--restricted",
-                "--strict-mcp-config",
-                "--disable-slash-commands",
-            ],
-            in: room,
-            input: Data(prompt(for: files, brief: brief).utf8)
-        )
-        guard outcome.status == 0 else { throw Failure.failed(outcome.why) }
-
-        return try remarks(in: outcome.output) { path in
-            guard let patch = files.first(where: { $0.path == path })?.patch else { return [] }
-            return Set(DiffLineNumbers.read(patch).compactMap(\.new))
-        }
     }
 }

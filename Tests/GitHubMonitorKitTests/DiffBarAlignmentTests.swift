@@ -9,10 +9,10 @@ import Testing
 /// Measured in pixels, at the bottom of each label's first letter -- an F
 /// or an R, both of which stand on the baseline and neither of which
 /// reaches below it. A label used to set its words on its symbol's own
-/// baseline, and every symbol keeps that somewhere different: a sparkle
-/// and a page with a lens put "First pass" and "Full review" a point
-/// apart, which is enough to see and not enough to find by looking at
-/// the code.
+/// baseline, and every symbol keeps that somewhere different: two buttons
+/// with different symbols stood a point apart, which is enough to see and
+/// not enough to find by looking at the code. The plain button is the
+/// yardstick, because the rest of the bar is plain buttons.
 @MainActor
 @Suite("The words in the diff's bar stand on one line")
 struct DiffBarAlignmentTests {
@@ -55,7 +55,7 @@ struct DiffBarAlignmentTests {
         return (CGFloat(rep.pixelsHigh) / 2 - CGFloat(lowest + 1)) / scale
     }
 
-    @Test("First pass, every state of Full review, and a plain button share a baseline")
+    @Test("Every state of Full review stands where a plain button does")
     func oneLine() throws {
         var running = FullReviewRun()
         running.begin(.reading)
@@ -66,8 +66,8 @@ struct DiffBarAlignmentTests {
         // Past the symbol: every label in the bar starts its words at the
         // same distance, so anything beyond thirty points is a letter.
         let measured: [(String, CGFloat?)] = [
-            ("First pass", baseline(
-                of: FirstPassButton(files: files, brief: "", suggest: { _, _, _, _ in }), from: 30
+            ("Request changes", baseline(
+                of: Button("Request changes\u{2026}") {}.buttonStyle(.bordered), from: 0
             )),
             ("Full review", baseline(
                 of: FullReviewButton(control: control(nil), files: files), from: 30
@@ -78,9 +78,6 @@ struct DiffBarAlignmentTests {
             ("Full review, done", baseline(
                 of: FullReviewButton(control: control(done), files: files), from: 30
             )),
-            ("Request changes", baseline(
-                of: Button("Request changes\u{2026}") {}.buttonStyle(.bordered), from: 0
-            )),
         ]
         let first = try #require(measured[0].1)
         for (name, value) in measured {
@@ -90,7 +87,7 @@ struct DiffBarAlignmentTests {
             // label's symbol moved its words by against another's.
             #expect(
                 abs(found - first) < 0.25,
-                Comment(rawValue: "\(name) stands at \(found), First pass at \(first)")
+                Comment(rawValue: "\(name) stands at \(found), a plain button at \(first)")
             )
         }
     }
