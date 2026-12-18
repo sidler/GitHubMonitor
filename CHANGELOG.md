@@ -3,6 +3,13 @@
 What changed in each released version. The app shows this file itself, under
 *GitHub Monitor → What's New*.
 
+## 2.18.0
+
+- **Full review writes in your voice** — *Analyse* in Settings learns your
+  tone and what you look for from your last 150 reviews.
+- **Hide the files you have already viewed** — the eye beside the file filter.
+- **First pass is gone** — *Full review* takes its place in the diff's header.
+
 ## 2.17.0
 
 - **Full review reads the whole repository** — checks the pull request out at
