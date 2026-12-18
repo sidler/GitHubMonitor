@@ -1204,4 +1204,39 @@ public enum SampleData {
         }
         return DashboardData.summarise(entries, repository: "octo/platform")
     }
+
+    // MARK: - A full review that has already run
+
+    /// One finished run, so `--sample` can show what the button says when
+    /// it is over: the steps with their times, what it read, what it cost.
+    ///
+    /// Written with fixed offsets rather than live dates, so the durations
+    /// a screenshot shows are the same every time.
+    public static func fullReview() -> FullReviewRun {
+        var run = FullReviewRun()
+        let start = Date(timeIntervalSinceNow: -142)
+        run.begin(.cloning, at: start)
+        run.begin(.fetching, at: start.addingTimeInterval(38))
+        run.begin(.checkingOut, at: start.addingTimeInterval(44))
+        run.begin(.reading, at: start.addingTimeInterval(47))
+        for file in [
+            "src/Session/SessionHandler.php",
+            "src/Session/SessionHandlerInterface.php",
+            "tests/Session/SessionHandlerTest.php",
+            "src/Filter/UserFilter.php",
+            "src/Filter/SessionFilter.php",
+            "src/Session/migrations.yml",
+            "CLAUDE.md",
+        ] {
+            run.saw(.reading(file))
+        }
+        run.saw(.searching("connection->insert"))
+        run.saw(.listing("tests/**/Session*"))
+        run.saw(.reading("src/Session/SessionHandler.php"))
+        run.end(
+            .done(remarks: 4, notes: 2, cost: 0.21, commit: "22da5a177503201b9cbbe78802da6353299f74df"),
+            at: start.addingTimeInterval(142)
+        )
+        return run
+    }
 }

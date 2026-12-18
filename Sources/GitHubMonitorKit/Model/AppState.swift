@@ -1013,6 +1013,7 @@ public final class AppState {
         // the far commoner case of an issue that is somebody's sub-task.
         issueDetails["i-615"] = .loaded(SampleData.epicDetail())
         issueDetails["i-611"] = .loaded(SampleData.childDetail())
+        fullReviews["pr-482"] = SampleData.fullReview()
         // Through the same ordering the service applies, so the sample
         // shows the order a real review would and not the order these
         // happen to be written in.
