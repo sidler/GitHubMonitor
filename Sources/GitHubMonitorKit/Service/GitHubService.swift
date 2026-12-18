@@ -725,6 +725,50 @@ public struct GitHubService: Sendable {
         )
     }
 
+    /// The latest reviews somebody wrote that say something, newest first.
+    ///
+    /// Read until `wanted` of them have words in them or the pull requests
+    /// run out. Silent approvals are read past rather than counted: they
+    /// say nothing about how their author writes, and a reviewer who
+    /// approves a lot would otherwise hand over a hundred and fifty
+    /// reviews of which twenty could be read.
+    ///
+    /// shortcut: the pull requests come newest-touched first, so a review
+    /// left long ago on a pull request that moved yesterday can stand in
+    /// for a slightly newer one; good enough for learning a voice, exact
+    /// ordering would mean reading every review ever written.
+    public func writtenReviews(
+        by login: String, wanted: Int,
+        progress: @Sendable (Int) async -> Void = { _ in }
+    ) async throws -> [WrittenReview] {
+        var found: [WrittenReview] = []
+        var cursor: String?
+        var pages = 0
+
+        repeat {
+            let payload = try await client.graphQL(
+                ReviewHistoryQuery.document,
+                variables: [
+                    "query": ReviewHistoryQuery.search(by: login),
+                    "cursor": cursor as Any,
+                    "login": login,
+                ]
+            )
+            let page = ReviewHistoryQuery.page(from: payload)
+            found += page.items.filter(\.hasText)
+            cursor = page.cursor
+            pages += 1
+            await progress(min(found.count, wanted))
+            // A bound on what one press can spend: forty pages is a
+            // thousand pull requests, which a reviewer with a hundred and
+            // fifty reviews worth reading has long since passed.
+        } while cursor != nil && found.count < wanted && pages < Self.mostReviewPages
+
+        return Array(found.sorted { $0.submittedAt > $1.submittedAt }.prefix(wanted))
+    }
+
+    static let mostReviewPages = 40
+
     /// How long one person took over the reviews they were asked for.
     public func reviewResponses(
         matching query: String, viewer: String

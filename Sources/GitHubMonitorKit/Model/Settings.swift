@@ -393,6 +393,24 @@ public final class Settings {
         didSet { store.set(fullReviewBrief, forKey: Key.fullReviewBrief) }
     }
 
+    /// How the reviewer writes, learned from their own reviews and added
+    /// to a full review's prompt after the brief. Empty means none: the
+    /// brief alone is used. See `VoiceProfile`.
+    public var fullReviewVoice: String {
+        didSet { store.set(fullReviewVoice, forKey: Key.fullReviewVoice) }
+    }
+
+    /// When the voice was last learned, and from how many reviews -- said
+    /// beside it, so a profile from a year ago is not mistaken for one
+    /// from last week.
+    public var fullReviewVoiceLearned: Date? {
+        didSet { store.set(fullReviewVoiceLearned, forKey: Key.fullReviewVoiceLearned) }
+    }
+
+    public var fullReviewVoiceReviews: Int {
+        didSet { store.set(fullReviewVoiceReviews, forKey: Key.fullReviewVoiceReviews) }
+    }
+
     /// The folder the app keeps its own clones in, for a full review to
     /// check pull requests out of. Empty means the default under
     /// Application Support -- see `RepositoryClones.root(from:)`.
@@ -406,6 +424,9 @@ public final class Settings {
         self.store = store
         fullReviewBrief = store.string(forKey: Key.fullReviewBrief) ?? FullReview.defaultBrief
         fullReviewRoot = store.string(forKey: Key.fullReviewRoot) ?? ""
+        fullReviewVoice = store.string(forKey: Key.fullReviewVoice) ?? ""
+        fullReviewVoiceLearned = store.object(forKey: Key.fullReviewVoiceLearned) as? Date
+        fullReviewVoiceReviews = store.integer(forKey: Key.fullReviewVoiceReviews)
         // What the first pass kept, gone with it: the brief it asked with,
         // and the folder it read whatever branch was checked out in.
         store.removeObject(forKey: Key.firstPassBrief)
@@ -566,6 +587,9 @@ public final class Settings {
         static let firstPassCheckouts = "firstPassCheckouts"
         static let fullReviewBrief = "fullReviewBrief"
         static let fullReviewRoot = "fullReviewRoot"
+        static let fullReviewVoice = "fullReviewVoice"
+        static let fullReviewVoiceLearned = "fullReviewVoiceLearned"
+        static let fullReviewVoiceReviews = "fullReviewVoiceReviews"
         static let statusBarStyle = "statusBarStyle"
         static let refreshInterval = "refreshInterval"
         static let repositoryFilters = "repositoryFilters"

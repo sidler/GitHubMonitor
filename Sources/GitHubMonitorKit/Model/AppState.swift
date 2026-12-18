@@ -450,6 +450,8 @@ public final class AppState {
     /// belongs to the pull request: closing the diff part way through
     /// must neither stop it nor lose what it found.
     public var fullReviews: [String: FullReviewRun] = [:]
+    /// Where learning the reviewer's own voice stands.
+    public var voiceAnalysis: VoiceAnalysisState = .idle
 
     /// The diffs being read, one window each, oldest first.
     ///

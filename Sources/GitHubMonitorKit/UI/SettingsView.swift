@@ -31,7 +31,7 @@ struct SettingsView: View {
                 .tabItem { Label("General", systemImage: "gearshape") }
                 .tag(SettingsTab.general)
 
-            FullReviewSettingsView(settings: state.settings)
+            FullReviewSettingsView(settings: state.settings, state: state, controller: controller)
                 .tabItem { Label("Full review", systemImage: "sparkles") }
                 .tag(SettingsTab.fullReview)
 
@@ -50,6 +50,10 @@ struct SettingsView: View {
 /// a switch or a number.
 private struct FullReviewSettingsView: View {
     @Bindable var settings: Settings
+    /// For the analysis, which runs in the controller and says where it is
+    /// in the state.
+    let state: AppState
+    let controller: RefreshController
 
     var body: some View {
         Form {
@@ -61,7 +65,12 @@ private struct FullReviewSettingsView: View {
                 HStack(spacing: 8) {
                     TextField(
                         "", text: $settings.fullReviewRoot,
-                        prompt: Text(RepositoryClones.defaultRoot.path)
+                        // With the home folder as `~`: shorter to read, and
+                        // a screenshot of this page names nobody.
+                        prompt: Text(
+                            NSString(string: RepositoryClones.defaultRoot.path)
+                                .abbreviatingWithTildeInPath
+                        )
                     )
                     .textFieldStyle(.roundedBorder)
                     Button("Choose\u{2026}", action: choose)
@@ -84,8 +93,80 @@ private struct FullReviewSettingsView: View {
                 brief: $settings.fullReviewBrief,
                 standard: FullReview.defaultBrief
             )
+
+            voice
         }
         .formStyle(.grouped)
+    }
+
+    /// The reviewer's own voice, learned from their reviews.
+    private var voice: some View {
+        Section("Your voice") {
+            Text("Learned from your last \(VoiceProfile.wanted) reviews that say something, across every repository: how you write and what you look for. It is added after the brief, and the brief wins where they disagree. *Analyse* sends those reviews to Claude Code in full \u{2014} private repositories and code included.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            HStack(spacing: 8) {
+                Button(action: controller.learnVoice) {
+                    if state.voiceAnalysis.isRunning {
+                        ProgressView().controlSize(.small)
+                    }
+                    Text(analyseLabel)
+                }
+                .disabled(state.voiceAnalysis.isRunning)
+                .controlSize(.small)
+
+                Text(learned)
+                    .font(.caption)
+                    .foregroundStyle(failed == nil ? Ink.secondary : Ink.red)
+                    .lineLimit(2)
+
+                Spacer(minLength: 8)
+
+                if !settings.fullReviewVoice.isEmpty {
+                    Button("Clear") {
+                        settings.fullReviewVoice = ""
+                        settings.fullReviewVoiceLearned = nil
+                        settings.fullReviewVoiceReviews = 0
+                    }
+                    .controlSize(.small)
+                }
+            }
+
+            GrowingEditor(
+                text: $settings.fullReviewVoice,
+                empty: "Not learned yet \u{2014} the brief alone is used."
+            )
+        }
+    }
+
+    private var analyseLabel: String {
+        switch state.voiceAnalysis {
+        case .fetching(let found): "Reading your reviews\u{2026} \(found)/\(VoiceProfile.wanted)"
+        case .reading: "Analysing\u{2026}"
+        default: settings.fullReviewVoice.isEmpty ? "Analyse" : "Analyse again"
+        }
+    }
+
+    private var failed: String? {
+        if case .failed(let why) = state.voiceAnalysis { return why }
+        return nil
+    }
+
+    /// When and from how many, and what the last analysis cost -- or why
+    /// it did not work.
+    private var learned: String {
+        if let failed { return failed }
+        guard let date = settings.fullReviewVoiceLearned, !settings.fullReviewVoice.isEmpty else {
+            return ""
+        }
+        var said = "Learned \(date.formatted(date: .abbreviated, time: .omitted)) from "
+            + "\(settings.fullReviewVoiceReviews) review\(settings.fullReviewVoiceReviews == 1 ? "" : "s")"
+        if case .done(let cost?) = state.voiceAnalysis {
+            said += " \u{00B7} \(FullReviewWords.dollars(cost))"
+        }
+        return said
     }
 
     /// The folder, picked rather than typed: a typo here is a clone made
@@ -120,16 +201,7 @@ private struct BriefSection: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
-            // Given the page rather than a minimum: the box is the page,
-            // and a brief somebody is editing should not be read through
-            // a slot six lines high.
-            TextEditor(text: $brief)
-                .font(.system(size: 11, design: .monospaced))
-                .frame(maxHeight: .infinity)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 5)
-                        .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 1)
-                )
+            GrowingEditor(text: $brief)
 
             HStack {
                 Text("Empty means the default.")
@@ -141,6 +213,48 @@ private struct BriefSection: View {
                     .disabled(brief == standard)
             }
         }
+    }
+}
+
+/// A box of prose somebody edits, as tall as what is in it.
+///
+/// A text editor scrolls inside itself and offers no height of its own,
+/// and in a form that left a box a dozen lines high with the rest of the
+/// text scrolled out of sight. The same words, invisible, underneath and
+/// wrapping at the same width, give it the height they need -- plus a
+/// line, so the next one typed has somewhere to go.
+private struct GrowingEditor: View {
+    @Binding var text: String
+    /// Said in the box while it is empty.
+    var empty: String = ""
+
+    private static let font = Font.system(size: 11, design: .monospaced)
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            Text(text + "\n ")
+                .font(Self.font)
+                .padding(.horizontal, 5)
+                .padding(.vertical, 8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .opacity(0)
+                .accessibilityHidden(true)
+            TextEditor(text: $text)
+                .font(Self.font)
+            if text.isEmpty, !empty.isEmpty {
+                Text(empty)
+                    .font(Self.font)
+                    .foregroundStyle(Ink.secondary)
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 1)
+                    .allowsHitTesting(false)
+            }
+        }
+        .frame(minHeight: 120)
+        .overlay(
+            RoundedRectangle(cornerRadius: 5)
+                .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 1)
+        )
     }
 }
 

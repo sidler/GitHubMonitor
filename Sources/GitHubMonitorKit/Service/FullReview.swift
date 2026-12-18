@@ -177,9 +177,18 @@ public enum FullReview {
         Bodies and the summary are GitHub-flavoured markdown.
         """
 
-    static func prompt(for files: [ChangedFile], brief: String = defaultBrief) -> String {
+    /// The brief, then the reviewer's own voice where one has been
+    /// learned, then the fixed shape, then the diff.
+    ///
+    /// The voice after the brief, and saying so: what somebody writes
+    /// into the brief today outranks what their old reviews suggest.
+    static func prompt(
+        for files: [ChangedFile], brief: String = defaultBrief, voice: String = ""
+    ) -> String {
         let asked = brief.trimmingCharacters(in: .whitespacesAndNewlines)
-        var parts = [asked.isEmpty ? defaultBrief : asked, "", shape, ""]
+        var parts = [asked.isEmpty ? defaultBrief : asked, ""]
+        if let voice = VoiceProfile.addendum(voice) { parts += [voice, ""] }
+        parts += [shape, ""]
         parts += ClaudeCode.patches(of: files)
         return parts.joined(separator: "\n")
     }
@@ -250,6 +259,7 @@ public enum FullReview {
     /// button's Stop does.
     public static func run(
         on files: [ChangedFile], in tree: URL, brief: String = defaultBrief,
+        voice: String = "",
         onActivity: @escaping @Sendable (ReviewActivity) -> Void = { _ in }
     ) async throws -> Outcome {
         guard let executable = ClaudeCode.executable() else { throw ClaudeCode.Failure.notInstalled }
@@ -267,7 +277,7 @@ public enum FullReview {
                 "--disable-slash-commands",
             ],
             in: tree,
-            input: Data(prompt(for: files, brief: brief).utf8),
+            input: Data(prompt(for: files, brief: brief, voice: voice).utf8),
             onLine: { line in
                 for activity in activities(in: line, under: tree) { onActivity(activity) }
             }

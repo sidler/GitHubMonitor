@@ -2072,6 +2072,7 @@ public final class RefreshController {
         }
         let root = RepositoryClones.root(from: state.settings.fullReviewRoot)
         let brief = state.settings.fullReviewBrief
+        let voice = state.settings.fullReviewVoice
         let token = token
         let id = item.id
         var run = FullReviewRun()
@@ -2105,7 +2106,7 @@ public final class RefreshController {
                 try Task.checkCancellation()
                 self?.update(id) { $0.begin(.reading) }
                 let outcome = try await FullReview.run(
-                    on: files, in: prepared, brief: brief, onActivity: saw
+                    on: files, in: prepared, brief: brief, voice: voice, onActivity: saw
                 )
                 try Task.checkCancellation()
                 self?.land(outcome, on: item, commit: commit)
@@ -2135,6 +2136,43 @@ public final class RefreshController {
         guard var run = state.fullReviews[pullRequestID], run.isRunning else { return }
         change(&run)
         state.fullReviews[pullRequestID] = run
+    }
+
+    /// Reads the reviewer's own latest reviews and has Claude Code write
+    /// down how they review, into the full review's settings.
+    ///
+    /// Only at somebody's press: what is sent is their review text from
+    /// every repository, private ones included, whole.
+    public func learnVoice() {
+        guard !state.voiceAnalysis.isRunning else { return }
+        guard let service, let login = state.viewer?.login else {
+            state.voiceAnalysis = .failed("Sign in first: the reviews are read with your account.")
+            return
+        }
+        state.voiceAnalysis = .fetching(0)
+        let counted: @Sendable (Int) async -> Void = { [weak self] found in
+            await MainActor.run { [weak self] in
+                guard self?.state.voiceAnalysis.isRunning == true else { return }
+                self?.state.voiceAnalysis = .fetching(found)
+            }
+        }
+
+        Task { [weak self] in
+            do {
+                let reviews = try await service.writtenReviews(
+                    by: login, wanted: VoiceProfile.wanted, progress: counted
+                )
+                self?.state.voiceAnalysis = .reading
+                let (profile, used, cost) = try await VoiceProfile.run(on: reviews)
+                guard let self else { return }
+                state.settings.fullReviewVoice = profile
+                state.settings.fullReviewVoiceLearned = Date()
+                state.settings.fullReviewVoiceReviews = used
+                state.voiceAnalysis = .done(cost: cost)
+            } catch {
+                self?.state.voiceAnalysis = .failed(error.localizedDescription)
+            }
+        }
     }
 
     public func cancelFullReview(of pullRequestID: String) {
