@@ -18,7 +18,7 @@ The project page is at <https://sidler.github.io/GitHubMonitor/>.
 **Review without leaving it**
 
 - Every file's patch in a review window of its own — one column or two, all files or one at a time
-- A first pass by Claude Code before yours: it reads the diff and proposes remarks, none of them sent
+- A full review by Claude Code before yours: it reads the pull request with the whole repository open and proposes remarks, none of them sent
 - Write remarks on lines, gather them into one review, send it when you are done
 - Answer conversations and settle them; `@` offers the people the mention will actually reach
 - Approve, request changes, or merge — each bound to the commit you read, refused if somebody pushed since
@@ -37,7 +37,7 @@ The project page is at <https://sidler.github.io/GitHubMonitor/>.
 
 - Counts in the menu bar; the window only when you want it
 - What GitHub charged for the last refresh, in plain sight, and polling that stops before the allowance does
-- No account anywhere but GitHub: the token lives in the keychain, and nothing else is contacted
+- No account anywhere but GitHub: the token lives in the keychain, and the app talks to GitHub alone — a full review runs your own Claude Code, under your own sign-in
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="Docs/screenshots/dark/window.png">
@@ -87,7 +87,9 @@ Files are listed by path, so the column and the tree beside it move together.
 Line numbers down the side give each line's place in both files. Command-click
 several rows to open a window for each: the file lists are asked for together,
 so a handful opens about a third quicker. Type part of a path to narrow the
-tree.
+tree, or hide the files you have already ticked as viewed. The tree reads
+folders first, then files, each alphabetically, and the diff and the pager
+follow the same order.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="Docs/screenshots/dark/review.png">
@@ -121,28 +123,37 @@ band, in either layout. A change in indentation alone is marked too.
 on screen: if somebody pushed since you started reading, it is refused rather
 than applied to code you did not see. It asks first, says whether auto-merge is
 armed, and the list and pane carry the approval straight away. "Request
-changes" opens the pull request on GitHub, where a review can be written
-against the lines.
+changes" sends what you have written and asks for changes; with nothing
+written, it opens the pull request on GitHub instead.
 
-**A first pass before yours.** *First pass* has Claude Code read the diff and
-write what it would say about it. The remarks come back as your own unsent
-drafts, each on its line and under a conventional word, so every one of them is
-edited, relabelled or deleted before anything leaves the app. Point it at the
-folder your checkouts live under and it reads the code around the diff as well
-— the callers of what changed, the tests, the project's own `CLAUDE.md`. It can
-read, never run or change; a pull request whose checkout is not there is read
-from the diff alone. What it is asked for is a text box in Settings: what to
-look for, how much to say, and which language to say it in. At most eight
-remarks by default, and nothing at all is a valid answer.
+**A full review before yours.** *Full review* checks the pull request out at
+its own commit, in a clone the app keeps for itself, and has Claude Code read
+it with the whole repository open — the callers of what changed, the tests, the
+project's own `CLAUDE.md`. It can read, never run or change: it is given the
+tools that read and no others, so nothing in the pull request is executed on
+your machine. Your own checkouts are never touched. What it finds comes back as
+your own unsent drafts: remarks on the diff's lines under a conventional word,
+a summary for what the review says as a whole, and notes on code outside the
+diff, which go to the conversation. Every one of them is edited or deleted
+before anything leaves the app. While it runs, its button says which step it is
+on and which file it is reading, and it carries on if you close the diff. What
+it is asked for is a text box in Settings: what to look for, how much to say,
+and which language to say it in. Press *Analyse* there and it learns your own
+voice from your last 150 reviews that say something — your tone, what you look
+for, a few of your sentences — so its remarks read like yours. The profile is
+text you can read and change, and the brief wins where the two disagree.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="Docs/screenshots/dark/firstpass.png">
-  <img alt="Settings on the First pass tab: the folder the checkouts are kept under, and the brief Claude Code is given" src="Docs/screenshots/light/firstpass.png">
+  <source media="(prefers-color-scheme: dark)" srcset="Docs/screenshots/dark/fullreview.png">
+  <img alt="Settings on the Full review tab: the folder the clones are kept in, and the brief Claude Code is given" src="Docs/screenshots/light/fullreview.png">
 </picture>
 
 **Remarks on the lines, gathered into one review.** The number in the gutter
 turns into a plus as the pointer passes it; what you write is kept until you
-send the review, so the author is told once rather than five times. Replies to
+send the review, so the author is told once rather than five times. Drag the
+plus down the gutter, or shift-click the last line, and the remark covers a
+block; *Suggest* then takes those lines into a suggestion the author can commit
+with one press. Replies to
 a conversation go the same way. Everything unsent survives quitting the app,
 and is bound to the commit it was written against — if somebody pushes while a
 review is half written, it is not quietly attached to code nobody read.
@@ -392,8 +403,11 @@ The whole sequence is written down as a skill, in
 
 ### Network access
 
-The app talks to `api.github.com` and `avatars.githubusercontent.com`. If you
-run a firewall such as Little Snitch, allow those two hosts for GitHubMonitor.
+The app talks to `api.github.com` and `avatars.githubusercontent.com`, and a
+full review clones and fetches from `github.com`. If you run a firewall such as
+Little Snitch, allow those hosts for GitHubMonitor. A full review and the voice
+analysis start Claude Code, which makes its own connections to Anthropic under
+your own account.
 
 ## Setting up the token
 
@@ -447,12 +461,13 @@ file and read back, with a confirmation naming what an import would replace.
 | GitHub's hourly budget | What is left of each allowance, and when it resets |
 | Launch at login | Register the app as a login item. The entry points at the app's current location, so moving it afterwards breaks it. |
 
-**First pass**
+**Full review**
 
 | Setting | Effect |
 |---|---|
-| The code behind the diff | A folder holding your checkouts. Where the repository is found under it, a first pass reads the code as well as the diff. Looked for as `<folder>/owner/name`, then `<folder>/name`, then the folder itself. |
+| Where the clones live | The folder the app clones each repository into, once, and checks every pull request out of at its own commit. Empty means `~/Library/Application Support/GitHubMonitor/Repos`. Cloning and fetching use the app's own token. |
 | The brief | What Claude Code is asked for: what to look for, how much to say, which language. Empty means the default. |
+| Your voice | How you review, learned from your last 150 reviews that say something, across every repository: tone, focus, a few of your own sentences. Added after the brief, which wins where they disagree. *Analyse* sends those reviews to Claude Code in full, private repositories and code included; it runs only when you press it. Empty means the brief alone is used. |
 
 **Requests**
 

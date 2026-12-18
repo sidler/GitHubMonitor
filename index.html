@@ -412,7 +412,7 @@ footer{--mark-bg:#ffffff;--mark-ink:#070a11;
       GitHub Monitor
     </a>
     <nav class="nav-links">
-      <a href="#firstpass">First pass</a>
+      <a href="#fullreview">Full review</a>
       <a href="#review">Reviewing</a>
       <a href="#lists">Lists</a>
       <a href="#charts">Charts</a>
@@ -461,7 +461,7 @@ footer{--mark-bg:#ffffff;--mark-ink:#070a11;
         <picture aria-hidden="true"><source srcset="Docs/screenshots/dark/review.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/review.png" width="1400" height="880" decoding="async" alt="A review in its own window: the file tree, the patch, and the pull request's details beside it."></picture>
         <picture aria-hidden="true"><source srcset="Docs/screenshots/dark/conversation.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/conversation.png" width="1400" height="880" decoding="async" alt="The conversation page: what was said with a review, what was said on its own, every conversation on the diff, and the remarks not sent yet."></picture>
         <picture aria-hidden="true"><source srcset="Docs/screenshots/dark/remark.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/remark.png" width="775" height="172" decoding="async" alt="The remark editor: the conventional comment labels, the markdown buttons, and the draft kept until the review is sent."></picture>
-        <picture aria-hidden="true"><source srcset="Docs/screenshots/dark/firstpass.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/firstpass.png" width="1060" height="760" decoding="async" alt="Settings on the First pass tab: the folder the checkouts are under, and the brief Claude Code is given."></picture>
+        <picture aria-hidden="true"><source srcset="Docs/screenshots/dark/fullreview.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/fullreview.png" width="1060" height="760" decoding="async" alt="Settings on the Full review tab: the folder the clones are kept in, and the brief Claude Code is given."></picture>
         <picture aria-hidden="true"><source srcset="Docs/screenshots/dark/trends.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/trends.png" width="1320" height="840" decoding="async" alt="The Trends view: how long reviews take, and how much stands open over time."></picture>
       </div>
     </div>
@@ -474,30 +474,31 @@ footer{--mark-bg:#ffffff;--mark-ink:#070a11;
   </div>
 </section>
 
-<!-- ============================ FIRST PASS ============================ -->
-<section class="band" id="firstpass">
+<!-- ============================ FULL REVIEW ============================ -->
+<section class="band" id="fullreview">
   <div class="wrap">
     <p class="kicker">Read before you read</p>
-    <h2>A first pass, before yours.</h2>
-    <p class="sub">Press <em>First pass</em> and Claude Code reads the diff and writes what it
-      would say about it. The remarks land in the review as your own unsent suggestions, each on
-      its line and under a conventional word. Nothing reaches GitHub until you send it.</p>
+    <h2>A full review, before yours.</h2>
+    <p class="sub">Press <em>Full review</em> and the app checks the pull request out at its own
+      commit, in a clone of its own, and Claude Code reads it with the whole repository open. What
+      it finds lands in the review as your own unsent suggestions. Nothing reaches GitHub until you
+      send it.</p>
 
     <div class="frow flip">
       <div class="ftext">
-        <h3>What it is asked for is yours to set</h3>
-        <p>The brief is a text box in Settings, not something the app keeps to itself: what to
-          look for, how much to say, and which language to say it in. The shape of the answer
-          stays with the app, because a brief that could drop it would break the feature
-          silently.</p>
+        <h3>It reads the code, not just the diff</h3>
+        <p>The callers of what changed, the tests around it, the project's own
+          <code>CLAUDE.md</code>. It is given the tools that read and no others, so nothing in the
+          pull request runs on your machine, and your own checkouts are never touched.</p>
         <ul class="flist">
-          <li>Point it at the folder your checkouts live under and it reads the code around the diff — the callers, the tests, the project's own <code>CLAUDE.md</code></li>
-          <li>It can read, never run or change: a pull request whose checkout is not there is read from the diff alone</li>
-          <li>Every remark is a draft you can edit, relabel or delete before anything is sent</li>
-          <li>At most eight by default, and nothing at all is a valid answer</li>
+          <li>Remarks on the diff's lines, a summary for the review as a whole, and notes on code outside the diff for the conversation</li>
+          <li>Every one is a draft you can edit, relabel or delete before anything is sent</li>
+          <li>Its button says which step it is on and which file it is reading — and it carries on if you close the diff</li>
+          <li>The brief is a text box in Settings: what to look for, how much to say, and which language to say it in</li>
+          <li>It can learn your voice from your last 150 reviews — your tone, what you look for — so its remarks read like yours</li>
         </ul>
       </div>
-      <figure class="shot"><picture><source srcset="Docs/screenshots/dark/firstpass.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/firstpass.png" alt="Settings on the First pass tab: the folder the checkouts are kept under, and the brief Claude Code is given." loading="lazy" width="1060" height="760"></picture></figure>
+      <figure class="shot"><picture><source srcset="Docs/screenshots/dark/fullreview.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/fullreview.png" alt="Settings on the Full review tab: the folder the clones are kept in, and the brief Claude Code is given." loading="lazy" width="1060" height="760"></picture></figure>
     </div>
   </div>
 </section>
@@ -515,14 +516,13 @@ footer{--mark-bg:#ffffff;--mark-ink:#070a11;
       <div class="ftext">
         <h3>A review in a window of its own</h3>
         <p>Not a card over the list: a window, with the code running to the edges. Several
-          reviews can be open at once as tabs, and a tab shows a dot while it holds remarks
-          you have not sent.</p>
+          reviews can be open at once as tabs.</p>
         <ul class="flist">
-          <li>The file tree down one side, the pull request's details down the other — ⌥⌘I, and the edge can be dragged</li>
-          <li>All the files at once, or one at a time with ⌥← and ⌥→</li>
-          <li>The words that actually changed are drawn bold — indentation too</li>
-          <li>The code around a hunk is fetched from GitHub on a press; the file header has a button for the whole file</li>
-          <li>The tree marks the files that hold remarks, and your own unsent ones in purple</li>
+          <li>The file tree down one side, the pull request's details down the other</li>
+          <li>All the files at once, or one at a time</li>
+          <li>The words that actually changed are drawn bold</li>
+          <li>The code around a hunk, or the whole file, is a press away</li>
+          <li>The tree marks the files that hold remarks, and can hide the ones you have already ticked</li>
         </ul>
       </div>
       <figure class="shot"><picture><source srcset="Docs/screenshots/dark/review.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/review.png" alt="A review in its own window: the file tree on the left, the patch in the middle with a resolved conversation and a row of hidden lines, and the pull request's details on the right." loading="lazy" width="1400" height="880"></picture></figure>
@@ -534,8 +534,7 @@ footer{--mark-bg:#ffffff;--mark-ink:#070a11;
         <p>One column is what a patch is and fits anywhere. Two columns put the old file beside
           the new one, which is what you want when a line was edited rather than replaced.</p>
         <ul class="flist">
-          <li>A removal is paired with the addition that answers it only where the two are recognisably the same line</li>
-          <li>The rest get a row each, rather than being paired by position with whatever was left over</li>
+          <li>Lines are paired only where they are recognisably the same line, so the columns never line up the wrong things</li>
         </ul>
       </div>
       <figure class="shot"><picture><source srcset="Docs/screenshots/dark/side-by-side.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/side-by-side.png" alt="The same patch in two columns with the changed words marked." loading="lazy" width="1400" height="880"></picture></figure>
@@ -549,9 +548,7 @@ footer{--mark-bg:#ffffff;--mark-ink:#070a11;
           grouped by file, with the line each belongs to.</p>
         <ul class="flist">
           <li>Your own unsent remarks are listed under <em>Not sent yet</em>, so nothing is forgotten in a file you turned away from</li>
-          <li>A folded conversation shows its subject on the line, and its screenshot under it</li>
           <li>Press one to go to the line it was written on</li>
-          <li>A remark about the whole pull request can carry a conventional word too, and <code>@</code> completes names in both boxes</li>
         </ul>
       </div>
       <figure class="shot"><picture><source srcset="Docs/screenshots/dark/conversation.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/conversation.png" alt="The conversation page: what was said with a review, what was said on its own, the four conversations on the diff grouped by file, and one remark not sent yet." loading="lazy" width="1400" height="880"></picture></figure>
@@ -560,12 +557,11 @@ footer{--mark-bg:#ffffff;--mark-ink:#070a11;
     <div class="fullrow">
       <div class="ftext">
         <h3>Write the remark, don't type the markdown</h3>
-        <p>Buttons above the box for bold, italic, code, links, quotes and lists, with ⌘B, ⌘I,
-          ⌘E and ⌘K — and a preview of exactly what will be sent. It is markdown that goes to
-          GitHub, so it is markdown the box shows.</p>
+        <p>Buttons above the box for the formatting, and a preview of exactly what will be
+          sent. It is markdown that goes to GitHub, so it is markdown the box shows.</p>
         <ul class="flist">
-          <li>Conventional comment labels over the box: <em>issue</em>, <em>suggestion</em>, <em>praise</em> and nine more, with <em>blocking</em>, <em>non-blocking</em> and <em>if-minor</em></li>
-          <li>The badge is written the way the convention writes it, in the colours the standard uses</li>
+          <li>Conventional comment labels over the box, blocking or not</li>
+          <li>A remark can cover a block of lines, and offer the change itself as a suggestion the author takes with one press</li>
           <li>Several remarks half-written at once, each on its own line — they survive turning to another file, and quitting</li>
           <li>Closing a review with words still in a box asks what should become of them</li>
         </ul>
@@ -577,7 +573,7 @@ footer{--mark-bg:#ffffff;--mark-ink:#070a11;
       <article class="card">
         <div class="ic"><svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor"><path d="M1.75 1h12.5c.97 0 1.75.78 1.75 1.75v8.5A1.75 1.75 0 0 1 14.25 13H8.06l-2.57 2.57A1 1 0 0 1 3.8 14.9V13H1.75A1.75 1.75 0 0 1 0 11.25v-8.5C0 1.78.78 1 1.75 1Z"/></svg></div>
         <h4>Remarks, gathered into one review</h4>
-        <p>The number in the gutter turns into a plus as the pointer passes it. What you write is kept until you send the review, so the author is told once rather than five times.</p>
+        <p>Write at any line, and everything you write goes out together as one review — the author is told once rather than five times.</p>
       </article>
       <article class="card">
         <div class="ic"><svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor"><path d="M8 0a8 8 0 1 1 0 16A8 8 0 0 1 8 0Zm3.78 5.22a.75.75 0 0 0-1.06 0L7 8.94 5.28 7.22a.75.75 0 1 0-1.06 1.06l2.25 2.25c.3.3.77.3 1.06 0l4.25-4.25a.75.75 0 0 0 0-1.06Z"/></svg></div>
@@ -592,22 +588,22 @@ footer{--mark-bg:#ffffff;--mark-ink:#070a11;
       <article class="card">
         <div class="ic"><svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor"><path d="M8 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm0 1.5c-2.5 0-6 1.2-6 3.4V15h12v-2.1c0-2.2-3.5-3.4-6-3.4Z"/></svg></div>
         <h4>@ offers the people it reaches</h4>
-        <p>Not the members of the repository and not whoever has touched it, but GitHub's own answer to who a mention there actually notifies. Driven entirely by the keyboard.</p>
+        <p>Not the members of the repository and not whoever has touched it, but GitHub's own answer to who a mention there actually notifies.</p>
       </article>
       <article class="card">
         <div class="ic"><svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor"><path d="M2.5 2h11A1.5 1.5 0 0 1 15 3.5v6A1.5 1.5 0 0 1 13.5 11H9l-3.6 3V11H2.5A1.5 1.5 0 0 1 1 9.5v-6A1.5 1.5 0 0 1 2.5 2Z"/></svg></div>
         <h4>Conversations where they were written</h4>
-        <p>Each one stands at its line, settled ones shut, with the few lines of code it was about where GitHub no longer gives it a place.</p>
+        <p>Each one stands at its line, settled ones folded away, and is answered or settled right there.</p>
       </article>
       <article class="card">
         <div class="ic"><svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor"><path d="M1.5 2h5A1.5 1.5 0 0 1 8 3.5v9A1.5 1.5 0 0 1 6.5 14h-5A1.5 1.5 0 0 1 0 12.5v-9A1.5 1.5 0 0 1 1.5 2Zm8 0h5A1.5 1.5 0 0 1 16 3.5v9a1.5 1.5 0 0 1-1.5 1.5h-5A1.5 1.5 0 0 1 8 12.5v-9A1.5 1.5 0 0 1 9.5 2Z"/></svg></div>
         <h4>Several reviews at once</h4>
-        <p>Command-click the rows you mean and open a review window for each. The file lists are asked for together rather than one after another, so a handful opens about a third quicker.</p>
+        <p>Select several rows and open a review window for each.</p>
       </article>
       <article class="card">
         <div class="ic"><svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor"><path d="M8 2a6 6 0 1 1-5.6 8.1.75.75 0 1 1 1.4-.5A4.5 4.5 0 1 0 8 3.5c-1.2 0-2.3.5-3.1 1.2l1.1 1.1H2.5V2.6l1.3 1.3A6 6 0 0 1 8 2Z"/></svg></div>
         <h4>Ask somebody, or ask again</h4>
-        <p>A filtered list of who the repository can be asked, from either sidebar. A review that was dismissed can be asked for again with the ↻ beside the reviewer's name.</p>
+        <p>A filtered list of who the repository can be asked, from either sidebar. A review that was dismissed can be asked for again.</p>
       </article>
       <article class="card">
         <div class="ic"><svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor"><path d="M1 3.5A1.5 1.5 0 0 1 2.5 2h4l2 2h5A1.5 1.5 0 0 1 15 5.5v7A1.5 1.5 0 0 1 13.5 14h-11A1.5 1.5 0 0 1 1 12.5v-9Z"/></svg></div>
@@ -632,7 +628,7 @@ footer{--mark-bg:#ffffff;--mark-ink:#070a11;
         <p>Review decision, check results, whether the pull request still merges into its base
           branch, how far the review has got — and how long it has been waiting on <em>you</em>.</p>
         <ul class="flist">
-          <li>The date turns orange and then red once your own review has been outstanding too long</li>
+          <li>A review left waiting on you too long is marked</li>
           <li>Press a symbol in the legend, or a label on a row, to see only those rows</li>
           <li>Sorting and grouping per list; each list remembers its own choices</li>
           <li>Type part of a title to narrow the list, and part of a path to narrow a review's file tree</li>
@@ -651,8 +647,7 @@ footer{--mark-bg:#ffffff;--mark-ink:#070a11;
         <ul class="flist">
           <li>Start from a preset, or from nothing</li>
           <li>Drag to reorder: the sidebar, the popover and the menu bar all follow that order</li>
-          <li>Written to a file and read back, with a confirmation naming what an import would replace</li>
-          <li>Sorting, grouping and whether drafts show are remembered per list</li>
+          <li>Export your lists to a file and import them elsewhere</li>
         </ul>
       </div>
       <figure class="shot"><picture><source srcset="Docs/screenshots/dark/lists.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/lists.png" alt="Settings on the Lists tab: the lists with their searches and where each appears, and the editor for the selected one underneath." loading="lazy" width="1060" height="760"></picture></figure>
@@ -665,11 +660,10 @@ footer{--mark-bg:#ffffff;--mark-ink:#070a11;
           in on each. Under that, GitHub's own relation rather than a number read out of prose:
           an epic lists its children with how far through them it is.</p>
         <ul class="flist">
-          <li>Move it to another column from the pane — press the column and pick, without opening a browser</li>
-          <li>An issue list can be grouped by board, beside <em>By repository</em></li>
-          <li>"6 of 11 done" and a bar, each child with its state and its type; the count is on the row too</li>
-          <li>The far commoner case — an issue that is somebody's sub-task — says what it belongs to</li>
-          <li>Long lists fold after the first twelve, and say how many are not shown</li>
+          <li>Move it to another column from the pane</li>
+          <li>Group an issue list by board</li>
+          <li>"6 of 11 done" and a bar, with each child's state</li>
+          <li>A sub-task says what it belongs to</li>
         </ul>
       </div>
       <figure class="shot pad"><picture><source srcset="Docs/screenshots/dark/subissues.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/subissues.png" alt="An issue's detail pane: who it is on, the board and column it sits in, and its eleven sub-issues with a bar reading six of eleven done." loading="lazy" width="400" height="840" style="max-width:410px;margin-inline:auto"></picture></figure>
@@ -684,7 +678,6 @@ footer{--mark-bg:#ffffff;--mark-ink:#070a11;
         <ul class="flist">
           <li>Works on pull requests and on issues, from the same pane</li>
           <li>Press a label on a row to see only the rows carrying it</li>
-          <li>What the list is narrowed to is named at the top, and can be cleared from either end</li>
         </ul>
       </div>
       <figure class="shot"><picture><source srcset="Docs/screenshots/dark/labels.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/labels.png" alt="The label picker open over the detail pane: a filter field, the labels already set at the top, and the rest of the repository's labels under them." loading="lazy" width="1320" height="840"></picture></figure>
@@ -738,7 +731,6 @@ footer{--mark-bg:#ffffff;--mark-ink:#070a11;
           <li>Open pull requests per author, ready and draft as separate segments</li>
           <li>Who does the reviewing, and how long the rest of the team waits for an answer</li>
           <li>The mean, the slow tail, and the requests that went unanswered</li>
-          <li>A person's own pull requests are left out of what they reviewed</li>
         </ul>
       </div>
       <figure class="shot"><picture><source srcset="Docs/screenshots/dark/workload.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/workload.png" alt="Workload: a table of open pull requests per author with a bar in each row." loading="lazy" width="1320" height="840"></picture></figure>
@@ -751,23 +743,23 @@ footer{--mark-bg:#ffffff;--mark-ink:#070a11;
   <div class="wrap center">
     <p class="kicker">Stay out of the way</p>
     <h2>It watches. It does not ask for anything.</h2>
-    <p class="sub">No account anywhere but GitHub. The token lives in the keychain, and nothing
-      else is contacted — <code>api.github.com</code> and <code>avatars.githubusercontent.com</code>, that is all.</p>
+    <p class="sub">No account anywhere but GitHub. The token lives in the keychain, and the app
+      talks to GitHub alone. A full review runs your own Claude Code, under your own sign-in.</p>
     <div class="cards">
       <article class="card">
         <div class="ic"><svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor"><path d="M8 0 1 3v5c0 4 3 7 7 8 4-1 7-4 7-8V3L8 0Zm0 7.5a1.5 1.5 0 0 1 .75 2.8V12h-1.5v-1.7A1.5 1.5 0 0 1 8 7.5Z"/></svg></div>
         <h4>The token stays in the keychain</h4>
-        <p>A classic personal access token with <code>repo</code>, <code>notifications</code> and <code>read:org</code>. Nothing is sent anywhere else, and nothing is written to disk that would outlive the question it answers.</p>
+        <p>A classic personal access token with <code>repo</code>, <code>notifications</code> and <code>read:org</code>, kept in the keychain and sent to GitHub alone.</p>
       </article>
       <article class="card">
         <div class="ic"><svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor"><path d="M8 1a7 7 0 1 1 0 14A7 7 0 0 1 8 1Zm.75 3h-1.5v4.6l3.1 1.85.75-1.25-2.35-1.4V4Z"/></svg></div>
         <h4>The hourly budget, in plain sight</h4>
-        <p>Settings report what GitHub actually charged for the last refresh and what that comes to over an hour — GitHub's own figure, not an estimate. Polling stops before the allowance does.</p>
+        <p>Settings show what each refresh costs of GitHub's hourly allowance, and polling stops before it runs out.</p>
       </article>
       <article class="card">
         <div class="ic"><svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor"><path d="M2 2h12v9H9.5L8 13l-1.5-2H2V2Zm2 2.5v1.5h8V4.5H4Zm0 3V9h5.5V7.5H4Z"/></svg></div>
         <h4>Every request, written down</h4>
-        <p>When, which call, the status, how long it took, what the allowance had left — and where something went wrong, what GitHub actually said. The successes too, because a log holding only failures cannot say whether anything was working in between.</p>
+        <p>Every call to GitHub and its answer, in Settings — so when something goes wrong, you see what GitHub actually said.</p>
       </article>
       <article class="card">
         <div class="ic"><svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor"><path d="M4 1h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V3a2 2 0 0 1 2-2Zm4 11.5a1 1 0 1 0 0 2 1 1 0 0 0 0-2Z"/></svg></div>
@@ -803,7 +795,8 @@ footer{--mark-bg:#ffffff;--mark-ink:#070a11;
         <ul class="req">
           <li><span class="tick">✓</span><span><b>macOS 26 or later.</b> The app uses the system's own glass materials rather than reproducing them.</span></li>
           <li><span class="tick">✓</span><span><b>A classic personal access token.</b> Fine-grained tokens do not reliably cover the notifications API.</span></li>
-          <li><span class="tick">✓</span><span><b>Nothing else.</b> No server, no sign-up, no subscription. MIT licensed, and the source is all there.</span></li>
+          <li><span class="tick">✓</span><span><b>Claude Code, for the full review.</b> Optional: the rest of the app does without it.</span></li>
+          <li><span class="tick">✓</span><span><b>Nothing else.</b> No server, no sign-up. MIT licensed, and the source is all there.</span></li>
         </ul>
         <div class="cta" style="justify-content:flex-start;margin-top:26px">
           <a class="btn btn-primary" style="background:var(--ink);color:var(--paper);box-shadow:none" href="https://github.com/sidler/GitHubMonitor/releases/latest">Download the latest release</a>
@@ -909,7 +902,7 @@ footer{--mark-bg:#ffffff;--mark-ink:#070a11;
     { d: 5000, head: 'A review opens in its own window.',         tail: 'Several at once as tabs, with the file tree, the patch and the details beside it.' },
     { d: 4800, head: 'Everything said, on one page.',             tail: 'The review, the plain comments, every conversation on the diff — and what you have not sent.' },
     { d: 4600, head: 'Remarks carry a conventional label.',       tail: 'Pick the label, write the markdown with the buttons — the draft is kept until you send the review.' },
-    { d: 4600, head: 'A first pass, before yours.',               tail: 'Claude Code reads the diff and proposes remarks — the brief is yours, and nothing is sent.' },
+    { d: 4600, head: 'A full review, before yours.',              tail: 'Claude Code reads the pull request with the whole repository open — the brief is yours, and nothing is sent.' },
     { d: 4400, head: 'Charts for what stands open, and for how you review.', tail: 'Workload, Trends and My Trends.' }
   ];
   var caption = document.getElementById('caption');
