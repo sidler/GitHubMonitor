@@ -97,8 +97,11 @@ public struct OpenedDiff: Equatable, Sendable {
     ///
     /// Done here rather than at the one place that builds this today, so a
     /// second way of opening a diff cannot arrive in a different order.
+    ///
+    /// The query's own order rather than a second rule written here: two
+    /// rules for one order are two orders the day one of them changes.
     static func alphabetical(_ files: [ChangedFile]) -> [ChangedFile] {
-        files.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
+        ChangedFilesQuery.ordered(files)
     }
 }
 

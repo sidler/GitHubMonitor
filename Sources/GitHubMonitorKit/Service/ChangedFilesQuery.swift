@@ -49,8 +49,35 @@ public enum ChangedFilesQuery {
     ///
     /// Applied to the whole set rather than page by page, or the second
     /// page would start over at the top of the alphabet.
+    ///
+    /// The order a tree is read in, folder by folder, rather than the
+    /// paths compared whole. Compared whole, the slash is one more
+    /// character, and a dash or a dot sorts before it: `core-ng/x` came
+    /// before `core/y`, `Foo.php` before the folder `Foo/`, and files and
+    /// folders ran together -- a tree that looked unsorted while being
+    /// sorted. Folders first and then files, each alphabetically, which
+    /// is how GitHub draws the same tree.
     public static func ordered(_ files: [ChangedFile]) -> [ChangedFile] {
-        files.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
+        files.sorted { inTreeOrder($0.path, $1.path) }
+    }
+
+    static func inTreeOrder(_ one: String, _ other: String) -> Bool {
+        let left = one.split(separator: "/")
+        let right = other.split(separator: "/")
+        for index in 0..<min(left.count, right.count) where left[index] != right[index] {
+            // A folder at this level against a file at this level.
+            let leftIsFolder = index < left.count - 1
+            let rightIsFolder = index < right.count - 1
+            if leftIsFolder != rightIsFolder { return leftIsFolder }
+            switch left[index].localizedStandardCompare(right[index]) {
+            case .orderedAscending: return true
+            case .orderedDescending: return false
+            // "README" and "readme" read alike; something must still
+            // decide, or the order would change between two loads.
+            case .orderedSame: return left[index] < right[index]
+            }
+        }
+        return left.count < right.count
     }
 
     /// A patch with its carriage returns taken off, once, here.

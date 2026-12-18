@@ -112,6 +112,8 @@ struct DiffOverlay: View {
     /// within one, which with short files looked almost like scrolling.
     /// What was typed into the box over the file tree.
     @StateObject private var narrowing = TypedText()
+    /// Whether the files already ticked are left out of the tree.
+    @StateObject private var hidesViewed = ViewFlag()
     @StateObject private var place = DiffPlace()
     @StateObject private var asked = AskedEvent()
 
@@ -562,7 +564,20 @@ struct DiffOverlay: View {
         // moved the diff. The mark and the click are drawn and handled
         // here instead, where they can be seen to work.
         VStack(spacing: 0) {
-        FilterField(prompt: "Filter files", text: $narrowing.text)
+        HStack(spacing: 6) {
+            FilterField(prompt: "Filter files", text: $narrowing.text)
+            Button { hidesViewed.isOn.toggle() } label: {
+                Image(systemName: hidesViewed.isOn ? "eye.slash.fill" : "eye.slash")
+                    .foregroundStyle(hidesViewed.isOn ? Ink.blue : Ink.secondary)
+                    .frame(width: 20, height: 20)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .pointerStyle(.link)
+            .help(hidesViewed.isOn ? "Show the files you have ticked as viewed" : "Hide the files you have ticked as viewed")
+            .accessibilityLabel("Hide viewed files")
+            .accessibilityValue(hidesViewed.isOn ? "On" : "Off")
+        }
             .padding(.horizontal, 8)
             .padding(.vertical, 6)
 
@@ -601,9 +616,14 @@ struct DiffOverlay: View {
     /// not what you are reading.
     private var treeFiles: [ChangedFile] {
         listedFiles.filter {
+            // A ticked file only. A dismissed one was ticked and has
+            // changed since, which makes it the one to read again.
+            if hidesViewed.isOn, viewed?.states[$0.path] == .viewed { return false }
             // The conversation answers to its own name rather than to
             // the path nobody can type.
-            TextFilter.keeps($0.isConversation ? "Conversation" : $0.path, matching: narrowing.text)
+            return TextFilter.keeps(
+                $0.isConversation ? "Conversation" : $0.path, matching: narrowing.text
+            )
         }
     }
 

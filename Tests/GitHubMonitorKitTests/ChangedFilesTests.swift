@@ -35,7 +35,36 @@ struct ChangedFilesTests {
             file("README.md", additions: 300, deletions: 100),
             file("src/Filter/middle.php", additions: 10, deletions: 10),
         ])))
-        #expect(files.map(\.path) == ["README.md", "src/Filter/middle.php", "src/small.php"])
+        // Folders before files at every level, so `src/` leads and
+        // `README.md` follows -- the way the tree draws them.
+        #expect(files.map(\.path) == ["src/Filter/middle.php", "src/small.php", "README.md"])
+    }
+
+    /// Compared whole, the slash is one more character, and a dash or a
+    /// dot sorts before it. These are the paths that broke that.
+    @Test("Folder by folder, folders first, never the paths compared whole")
+    func treeOrder() {
+        let paths = [
+            "core/y.php", "core-ng/x.php", "Foo.php", "Foo/Bar.php",
+            "a/b/z.php", "a/c.php", "a/B/y.php", "README", "readme",
+        ]
+        let files = paths.map {
+            ChangedFile(path: $0, additions: 1, deletions: 0, change: .modified, patch: nil)
+        }
+        #expect(ChangedFilesQuery.ordered(files).map(\.path) == [
+            // Folders, alphabetically and ignoring case: a, core, core-ng, Foo.
+            "a/b/z.php", "a/B/y.php", "a/c.php",
+            "core/y.php",
+            "core-ng/x.php",
+            "Foo/Bar.php",
+            // Then the files at the top, alphabetically -- a tie in all
+            // but case going lower case first, the way the Finder does.
+            "Foo.php", "readme", "README",
+        ])
+        // And the tree built from it reads in the same order.
+        #expect(FileTree.build(ChangedFilesQuery.ordered(files)).compactMap {
+            if case .folder(let folder) = $0 { folder.name } else { nil }
+        } == ["a", "core", "core-ng", "Foo"])
     }
 
     /// The same order the tree beside the diff puts them in, so the two

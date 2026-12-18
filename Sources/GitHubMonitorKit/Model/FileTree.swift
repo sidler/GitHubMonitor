@@ -126,9 +126,10 @@ public enum FileTree {
 
     /// Builds the tree, keeping the order the files arrived in.
     ///
-    /// That order is by size of change, so the folder holding the largest
-    /// change comes first and the question "where is the work" survives the
-    /// grouping.
+    /// That order is the tree's own -- folders first, then files, each
+    /// alphabetically -- set once by `ChangedFilesQuery.ordered`, so the
+    /// tree, the diff beside it and the pager all agree on what comes
+    /// after what without each sorting for itself.
     public static func build(_ files: [ChangedFile]) -> [Node] {
         build(files, prefix: "")
     }
