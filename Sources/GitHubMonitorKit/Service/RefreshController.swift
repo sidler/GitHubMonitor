@@ -2144,6 +2144,32 @@ public final class RefreshController {
         }
     }
 
+    /// Where the app's clones live, for a reader of one.
+    public var cloneRoot: URL { RepositoryClones.root(from: state.settings.fullReviewRoot) }
+
+    /// Brings every file of the pull request's commit into the app's
+    /// clone, for browsing the whole checkout.
+    ///
+    /// The full review's own steps -- clone or fetch, check out -- and its
+    /// tree taken away again at once: checking out is what fetches the
+    /// files, and they stay in the clone after the tree has gone.
+    public func loadCheckout(
+        of item: PullRequestItem, commit: String,
+        progress: @escaping @Sendable (RepositoryClones.Stage) async -> Void
+    ) async throws {
+        let root = cloneRoot
+        let tree = try await RepositoryClones.prepare(
+            repository: item.repository, number: item.number, commit: commit,
+            under: root, token: token,
+            // A tree of its own: the review's is cleared by every prepare,
+            // and one may be reading it right now.
+            into: RepositoryClones.folder(for: item.repository, under: root)
+                .appendingPathComponent("load-\(item.number)"),
+            progress: progress
+        )
+        await RepositoryClones.release(tree, repository: item.repository, under: root)
+    }
+
     /// The tickets a full review checks the change against: the ones
     /// already looked up for the panel beside the diff, and the rest asked
     /// for now. One that cannot be had is left out rather than holding up

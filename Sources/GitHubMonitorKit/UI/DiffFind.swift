@@ -65,6 +65,8 @@ final class DiffFind: ObservableObject {
     @Published private(set) var hits: [DiffHit] = []
     @Published private(set) var counts: [String: Int] = [:]
     @Published private(set) var index: Int?
+    /// Whether there were more matches than were taken.
+    @Published private(set) var more = false
     /// Files folded away as viewed that a jump has opened. Only while the
     /// bar is up: the tick still says done, the search only looked in.
     @Published private(set) var revealed: Set<String> = []
@@ -95,6 +97,7 @@ final class DiffFind: ObservableObject {
         hits = []
         counts = [:]
         index = nil
+        more = false
         revealed = []
     }
 
@@ -102,14 +105,22 @@ final class DiffFind: ObservableObject {
     /// match and goes there; otherwise -- a remark added, a conversation
     /// answered -- the place is kept as near as it can be.
     func search(_ files: [DiffSearchFile], fresh: Bool) {
+        show(query != nil ? DiffSearch.hits(of: text, in: files) : [], fresh: fresh)
+    }
+
+    /// Takes matches found elsewhere -- in the whole checkout -- as the
+    /// search's own.
+    func show(_ found: [DiffHit], more: Bool = false, fresh: Bool) {
         guard query != nil else {
             hits = []
             counts = [:]
             index = nil
+            self.more = false
             return
         }
         let before = current
-        hits = DiffSearch.hits(of: text, in: files)
+        hits = found
+        self.more = more
         counts = Dictionary(hits.map { ($0.path, 1) }, uniquingKeysWith: +)
         if hits.isEmpty {
             index = nil
@@ -137,13 +148,14 @@ final class DiffFind: ObservableObject {
 /// The bar the search is typed into, over the diff.
 struct DiffFindBar: View {
     @ObservedObject var find: DiffFind
+    var prompt = "Find in diff and comments"
     @FocusState private var focused: Bool
 
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
                 .foregroundStyle(.secondary)
-            TextField("Find in diff and comments", text: $find.text)
+            TextField(prompt, text: $find.text)
                 .textFieldStyle(.plain)
                 .focused($focused)
                 // Return goes on, Shift-Return back: the keys every find
@@ -193,6 +205,6 @@ struct DiffFindBar: View {
 
     private var tally: String {
         guard let index = find.index else { return "No matches" }
-        return "\(index + 1) of \(find.hits.count)"
+        return "\(index + 1) of \(find.hits.count)\(find.more ? "+ \u{2014} narrow the search" : "")"
     }
 }

@@ -9,6 +9,8 @@ What changed in each released version. The app shows this file itself, under
   the file filter moves to ⌥⌘F.
 - **Full review checks the ticket** — it reads the issue the pull request
   resolves and reports requirements the change misses.
+- **Browse the whole checkout** — the folder button over a review's tree lists
+  every file of the commit; read any of them and search them all with ⌘F.
 
 ## 2.18.0
 

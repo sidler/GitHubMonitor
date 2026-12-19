@@ -97,6 +97,14 @@ remarks — and steps through the matches with Return or ⌘G. The tree shows on
 the files with matches and how many each holds; a file ticked as viewed opens
 for a match and keeps its tick.
 
+**Every file, not only the changed ones.** The folder button over the tree
+switches it to the whole commit the review is of: every file, the changed ones
+standing out among the rest. Pick one the pull request did not touch and it
+opens whole in place of the diff, read only; ⌘F then searches every file of
+the commit at once. It reads the app's own clone, so a pull request that has
+had a full review is there at once, and any other is one *Load Repository*
+away.
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="Docs/screenshots/dark/review.png">
   <img alt="A review in its own window: the file tree, the patch, and the pull request's details beside it" src="Docs/screenshots/light/review.png">

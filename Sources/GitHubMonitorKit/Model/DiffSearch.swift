@@ -48,6 +48,20 @@ public enum DiffSearch {
         return text.range(of: wanted, options: .caseInsensitive, locale: .current) != nil
     }
 
+    /// The matches in lines git found, one per occurrence, as a line of
+    /// the new file -- which is what a file of the commit is.
+    ///
+    /// A line git found and this does not -- git folds case its own way --
+    /// is left out rather than counted with no mark to step to.
+    public static func hits(of typed: String, in matches: [RepositoryClones.Match]) -> [DiffHit] {
+        matches.flatMap { match in
+            let spot = DiffSpot(side: .new, number: match.line)
+            return ranges(of: typed, in: match.text).map {
+                DiffHit(path: match.path, place: .line(spot), range: $0, anchor: spot)
+            }
+        }
+    }
+
     /// Every match of `typed` in `text`, in characters, without overlaps.
     public static func ranges(of typed: String, in text: String) -> [ChangedRange] {
         guard let wanted = TextFilter.query(typed) else { return [] }

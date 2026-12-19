@@ -76,6 +76,9 @@ struct DiffOverlay: View {
     /// How to fetch the unchanged lines around a hunk. Nil leaves the
     /// patch as GitHub sent it, which is what it was.
     var expanding: FileExpanding?
+    /// How to reach every file of the commit, not only the changed ones.
+    /// Nil leaves the tree to the diff.
+    var checkout: CheckoutAccess?
     /// What the detail pane shows, for the strip down the right-hand
     /// side. Nil leaves the window a diff and nothing else.
     var inspector: PullRequestDetailView?
@@ -115,6 +118,7 @@ struct DiffOverlay: View {
     @StateObject private var place = DiffPlace()
     @StateObject private var asked = AskedEvent()
     @StateObject private var find = DiffFind()
+    @StateObject private var browser = RepositoryBrowser()
 
     var body: some View {
         // The whole of whatever holds this, edge to edge. It used to be a
@@ -156,16 +160,43 @@ struct DiffOverlay: View {
         // Once the typing pauses rather than on every key: each search
         // scrolls, and a scroll per letter had the column chasing
         // destinations it was already leaving.
-        .task(id: find.text) {
+        // Again when the tree changes between the diff and every file:
+        // what is searched changes with it.
+        .task(id: "\(browsing)\u{1}\(find.isOpen)\u{1}\(find.text)") {
             try? await Task.sleep(for: .milliseconds(180))
             guard !Task.isCancelled else { return }
-            find.search(searchFiles, fresh: true)
+            guard browsing, let checkout, find.query != nil else {
+                find.search(searchFiles, fresh: true)
+                return
+            }
+            let found = await browser.search(find.text, checkout)
+            guard !Task.isCancelled else { return }
+            find.show(found.hits, more: found.more, fresh: true)
         }
-        .onChange(of: find.isOpen) { find.search(searchFiles, fresh: true) }
         // A remark added or a conversation answered moves the matches,
         // and the place is kept rather than sent back to the first.
-        .onChange(of: threads) { find.search(searchFiles, fresh: false) }
-        .onChange(of: draft?.comments) { find.search(searchFiles, fresh: false) }
+        .onChange(of: threads) { if !browsing { find.search(searchFiles, fresh: false) } }
+        .onChange(of: draft?.comments) { if !browsing { find.search(searchFiles, fresh: false) } }
+        .task(id: browser.showsAll) {
+            if browser.showsAll, let checkout { await browser.check(checkout, diff: files) }
+        }
+    }
+
+    /// Whether the tree is set to every file of the commit.
+    private var wholeTree: Bool { checkout != nil && browser.showsAll }
+
+    /// Whether every file is there to be listed, read and searched.
+    private var browsing: Bool { wholeTree && browser.status == .ready }
+
+    /// A file picked in the tree: its diff where it has one, the whole
+    /// file where it does not.
+    private func choose(_ path: String) {
+        if browsing, !browser.changed.contains(path) {
+            browser.viewing = path
+        } else {
+            browser.viewing = nil
+            place.go(to: path)
+        }
     }
 
     /// What the search looks through: every file, with what was said
@@ -203,6 +234,20 @@ struct DiffOverlay: View {
     /// column has not built yet cannot be found by name; once the file
     /// is there, a row of it can, however far down.
     private func show(_ hit: DiffHit, with reader: ScrollViewProxy) {
+        if browsing, let checkout, let line = hit.anchor {
+            // Every match of the checkout opens its file whole, changed
+            // or not: a match outside the hunks has no row in the diff.
+            let switching = browser.viewing != hit.path
+            browser.viewing = hit.path
+            find.scrolling?.cancel()
+            find.scrolling = Task { @MainActor in
+                await browser.read(hit.path, checkout)
+                if switching { try? await Task.sleep(for: .milliseconds(250)) }
+                guard !Task.isCancelled else { return }
+                reader.scrollTo(DiffSearch.target(hit.path, line), anchor: .center)
+            }
+            return
+        }
         let unfolding = viewed?.state(hit.path).isFolded == true && !find.revealed.contains(hit.path)
         if unfolding { find.reveal(hit.path) }
         let elsewhere = hit.path != place.path
@@ -392,7 +437,7 @@ struct DiffOverlay: View {
                 Image(systemName: "magnifyingglass")
             }
             .buttonStyle(.accessoryBar)
-            .help("Find in the diff and its comments (\u{2318}F)")
+            .help(browsing ? "Find in every file (\u{2318}F)" : "Find in the diff and its comments (\u{2318}F)")
             .accessibilityLabel("Find in the diff")
 
             if let setLayout {
@@ -651,6 +696,23 @@ struct DiffOverlay: View {
             FilterField(
                 prompt: "Filter files", text: $narrowing.text, shortcut: [.command, .option]
             )
+            if checkout != nil {
+                Button {
+                    browser.showsAll.toggle()
+                    if !browser.showsAll { browser.viewing = nil }
+                } label: {
+                    Image(systemName: browser.showsAll ? "folder.fill" : "folder")
+                        .foregroundStyle(browser.showsAll ? Ink.blue : Ink.secondary)
+                        .frame(width: 20, height: 20)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .pointerStyle(.link)
+                .help(browser.showsAll ? "Show only the changed files" : "Show every file of the pull request's commit")
+                .accessibilityLabel("Show every file")
+                .accessibilityValue(browser.showsAll ? "On" : "Off")
+            }
+            if !wholeTree {
             Button { hidesViewed.isOn.toggle() } label: {
                 Image(systemName: hidesViewed.isOn ? "eye.slash.fill" : "eye.slash")
                     .foregroundStyle(hidesViewed.isOn ? Ink.blue : Ink.secondary)
@@ -662,14 +724,24 @@ struct DiffOverlay: View {
             .help(hidesViewed.isOn ? "Show the files you have ticked as viewed" : "Hide the files you have ticked as viewed")
             .accessibilityLabel("Hide viewed files")
             .accessibilityValue(hidesViewed.isOn ? "On" : "Off")
+            }
         }
             .padding(.horizontal, 8)
             .padding(.vertical, 6)
 
+        if wholeTree, !browsing {
+            checkoutState
+        } else {
         List {
             FileTreeRows(
-                nodes: FileTree.build(treeFiles),
-                open: open,
+                nodes: browsing
+                    ? browser.nodes(
+                        key: "\(narrowing.text)\u{1}\(find.query ?? "")\u{1}\(find.hits.count)\u{1}\(browser.files.count)"
+                    ) { treeFiles }
+                    : FileTree.build(treeFiles),
+                // While searching, every folder with a match open, as in
+                // the diff: a count on a shut folder is a count to dig for.
+                open: browsing && find.query == nil ? browser.open : open,
                 viewed: viewed?.states ?? [:],
                 comments: ReviewThreadPlacement.openCounts(conversations),
                 drafts: draft?.countsByPath ?? [:],
@@ -677,8 +749,9 @@ struct DiffOverlay: View {
                 // The same content the page lists, so the badge and
                 // the page cannot disagree about how much is there.
                 conversationCount: conversation.map { withThreads($0).count } ?? 0,
-                current: place.path,
-                choose: { place.go(to: $0) }
+                changedPaths: browsing ? browser.changed : nil,
+                current: browsing ? (browser.viewing ?? place.path) : place.path,
+                choose: choose
             )
         }
         // Inset rather than sidebar: the sidebar style draws an edge shadow
@@ -690,7 +763,44 @@ struct DiffOverlay: View {
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         }
+        }
         .frame(width: sidebar.width)
+    }
+
+    /// The tree while every file is not yet there to list.
+    @ViewBuilder
+    private var checkoutState: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            switch browser.status {
+            case .unknown, .checking:
+                ProgressView().controlSize(.small)
+            case .absent:
+                Text("This pull request's files are not in the app's clone yet.")
+                    .foregroundStyle(.secondary)
+                Button("Load Repository") { loadCheckout() }
+            case .loading(let stage):
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.small)
+                    Text(stage == .cloning
+                        ? "Cloning \u{2014} the first time takes a while"
+                        : stage == .fetching ? "Fetching" : "Checking out")
+                }
+                .foregroundStyle(.secondary)
+            case .failed(let why):
+                Text(why).foregroundStyle(Ink.red)
+                Button("Try Again") { loadCheckout() }
+            case .ready:
+                EmptyView()
+            }
+        }
+        .font(.caption)
+        .padding(12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private func loadCheckout() {
+        guard let checkout else { return }
+        Task { await browser.load(checkout, diff: files) }
     }
 
     /// The files the tree draws.
@@ -702,13 +812,13 @@ struct DiffOverlay: View {
     /// not what you are reading.
     private var treeFiles: [ChangedFile] {
         let found = find.query != nil ? find.counts : nil
-        return listedFiles.filter {
+        return (browsing ? browser.files : listedFiles).filter {
             // While searching, the files with matches -- ticked or not:
             // a count of seventeen over a tree holding twelve of them
             // would be a count nobody could follow.
             if let found {
                 if found[$0.path] == nil { return false }
-            } else if hidesViewed.isOn, viewed?.states[$0.path] == .viewed {
+            } else if !browsing, hidesViewed.isOn, viewed?.states[$0.path] == .viewed {
                 // A ticked file only. A dismissed one was ticked and has
                 // changed since, which makes it the one to read again.
                 return false
@@ -750,10 +860,16 @@ struct DiffOverlay: View {
         // short lines sat in a narrow column of colour.
         return VStack(spacing: 0) {
             if find.isOpen {
-                DiffFindBar(find: find)
+                DiffFindBar(
+                    find: find, prompt: browsing ? "Find in every file" : "Find in diff and comments"
+                )
                 Divider()
             }
             ScrollViewReader { reader in
+            Group {
+            if browsing, let path = browser.viewing {
+                wholeFile(path)
+            } else {
         GeometryReader { proxy in
             ScrollView(.vertical) {
                 // Pinned headers: the file being read keeps its name at the
@@ -800,12 +916,72 @@ struct DiffOverlay: View {
                 Task { @MainActor in place.wanted = nil }
             }
         }
+            }
+            }
             .onChange(of: find.jumpRequest) {
                 if let hit = find.current { show(hit, with: reader) }
             }
             }
             .environment(\.diffFind, find.marks)
         }
+    }
+
+    /// A file of the commit, whole, in place of the diff.
+    ///
+    /// Read only: GitHub takes remarks on the lines of a diff, and these
+    /// are not in it.
+    private func wholeFile(_ path: String) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 6) {
+                Image(systemName: "doc.text").foregroundStyle(.secondary)
+                Text(path).font(.callout.monospaced()).lineLimit(1).truncationMode(.middle)
+                Spacer(minLength: 8)
+                Text(browser.changed.contains(path) ? "Changed \u{2014} as it stands after this pull request" : "Not changed by this pull request")
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 34)
+            Divider()
+            if let patch = browser.patches[path] {
+                GeometryReader { proxy in
+                    ScrollView(.vertical) {
+                        PatchLines(
+                            patch: patch,
+                            language: CodeLanguage.forFile(path),
+                            fontSize: fontSize,
+                            showsLineNumbers: showsLineNumbers,
+                            path: path,
+                            column: proxy.size.width,
+                            isWholeFile: true,
+                            boxes: boxes
+                        )
+                        .padding(.vertical, 6)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    // A new file starts at its top, not where the last one was left.
+                    .id(path)
+                }
+            } else {
+                Group {
+                    if let why = browser.unreadable[path] {
+                        Text(why)
+                    } else if let content = browser.contents[path] {
+                        switch content {
+                        case .binary: Text("This file is not text.")
+                        case .tooLarge(let bytes): Text("This file is too large to show (\(ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file))).")
+                        case .text, .missing: Text("This file could not be read.")
+                        }
+                    } else {
+                        ProgressView().controlSize(.small)
+                    }
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .padding(12)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            }
+        }
+        .task(id: path) { if let checkout { await browser.read(path, checkout) } }
     }
 
     /// The line that stays at the top while its file is being read.
@@ -1073,6 +1249,9 @@ struct PatchLines: View {
     /// reviewed. The rows that offer the gaps go with it: there is
     /// nothing left for them to offer.
     var showsWholeFile = false
+    /// A whole file drawn as one hunk of unchanged lines: no hunk header,
+    /// and one column of numbers, as both would be the same.
+    var isWholeFile = false
 
     /// The remarks being written. Handed in rather than owned: they
     /// belong to the review, not to whichever file is on screen.
@@ -1186,7 +1365,7 @@ struct PatchLines: View {
             // and asking it inside the loop rebuilt the whole map for
             // every line of the file.
             let hanging = anchors
-            ForEach(lines) { line in
+            ForEach(isWholeFile ? lines.filter { !DiffPatchLine.isHunkHeader($0.text) } : lines) { line in
                 if let gap = gaps[line.id] {
                     expanded(gap, digits: digits)
                 }
@@ -1629,7 +1808,9 @@ struct PatchLines: View {
     }
 
     private func gutter(_ number: DiffLineNumber, digits: Int) -> some View {
-        Text(verbatim: Self.pad(number.old, to: digits) + " " + Self.pad(number.new, to: digits))
+        Text(verbatim: isWholeFile
+            ? Self.pad(number.new, to: digits)
+            : Self.pad(number.old, to: digits) + " " + Self.pad(number.new, to: digits))
             .font(.system(size: fontSize).monospaced())
             .foregroundStyle(.tertiary)
             .padding(.leading, 12)
@@ -1723,6 +1904,8 @@ final class OpenFolders: ObservableObject {
     func toggle(_ path: String) {
         if shut.contains(path) { shut.remove(path) } else { shut.insert(path) }
     }
+
+    func shut(_ paths: Set<String>) { shut = paths }
 }
 
 /// One level of the file tree, and the levels under it.
@@ -1749,6 +1932,9 @@ struct FileTreeRows: View {
     /// a line of it, for the entry at the end. Nought draws no badge,
     /// which is what an untouched conversation deserves.
     var conversationCount: Int = 0
+    /// What the pull request changed, where the tree holds every file of
+    /// the commit. Nil where every file in it is a change.
+    var changedPaths: Set<String>?
     /// The file the diff is showing, which this list marks.
     var current: String?
     /// What to do when one is picked.
@@ -1796,6 +1982,12 @@ struct FileTreeRows: View {
 
     private func indent(_ depth: Int) -> CGFloat { CGFloat(depth) * Self.step }
 
+    /// A file of the commit the pull request did not touch: drawn grey,
+    /// so the changes still stand out among twenty thousand.
+    private func isUnchanged(_ file: ChangedFile) -> Bool {
+        changedPaths.map { !$0.contains(file.path) } ?? false
+    }
+
     private func fileRow(_ file: ChangedFile, depth: Int) -> some View {
         let state = viewed[file.path] ?? .unviewed
         return HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -1809,7 +2001,7 @@ struct FileTreeRows: View {
             // is modified, so a pencil beside all of them is a column of
             // one repeated symbol -- and in a list this narrow that column
             // costs as much as two levels of indentation.
-            if file.change != .modified, !file.isConversation {
+            if file.change != .modified, !file.isConversation, !isUnchanged(file) {
                 Image(systemName: file.change.symbolName)
                     .foregroundStyle(.secondary)
                     .help(file.change.label)
@@ -1820,7 +2012,7 @@ struct FileTreeRows: View {
                 ? "Conversation" : (file.path as NSString).lastPathComponent)
                 .lineLimit(1)
                 .truncationMode(.middle)
-                .foregroundStyle(state == .viewed ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
+                .foregroundStyle(state == .viewed || isUnchanged(file) ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
             if state != .unviewed {
                 Image(systemName: state.symbolName)
                     .font(.caption)

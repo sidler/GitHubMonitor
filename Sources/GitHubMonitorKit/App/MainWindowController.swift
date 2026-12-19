@@ -458,6 +458,18 @@ public final class MainWindowController: NSObject, NSWindowDelegate, NSToolbarDe
                     }
                 )
             },
+            // The commit the diff was taken at, so the files around it are
+            // the ones it was written against.
+            checkout: item.flatMap { item in
+                (opened.commit ?? item.headCommit).map { commit in
+                    CheckoutAccess(
+                        repository: item.repository, commit: commit, root: controller.cloneRoot,
+                        load: { [controller] progress in
+                            try await controller.loadCheckout(of: item, commit: commit, progress: progress)
+                        }
+                    )
+                }
+            },
             inspector: item.map { inspector(for: $0, in: opened) },
             showsInspector: state.settings.showsDiffInspector,
             setShowsInspector: { [state] in state.settings.showsDiffInspector = $0 },

@@ -137,6 +137,94 @@ struct RepositoryClonesTests {
             _ = try await fixture.prepare(commit: String(repeating: "a", count: 40))
         }
     }
+
+    /// Browsing the whole checkout reads the clone, not a tree: once the
+    /// commit has been checked out and the tree taken away, every file is
+    /// still there to list, read and search.
+    @Test("A commit's files are listed, read and searched with no tree")
+    func readsWithoutATree() async throws {
+        var fixture = try await Fixture()
+        defer { fixture.clean() }
+        try FileManager.default.createDirectory(
+            at: fixture.source.appendingPathComponent("src"), withIntermediateDirectories: true
+        )
+        _ = try await fixture.commit("src/b.php", "<?php\n// Needle here\nreturn needle();\n")
+        fixture.first = try await fixture.commit("logo.bin", "a\u{0}b")
+        try await fixture.run("update-ref", "refs/pull/7/head", fixture.first)
+        let root = fixture.root, commit = fixture.first
+
+        #expect(!(await RepositoryClones.holds(commit, repository: "octo/app", under: root)))
+        let tree = try await fixture.prepare(commit: commit)
+        await RepositoryClones.release(tree, repository: "octo/app", under: root)
+        #expect(await RepositoryClones.holds(commit, repository: "octo/app", under: root))
+
+        #expect(
+            try await RepositoryClones.paths(at: commit, repository: "octo/app", under: root)
+                == ["a.php", "logo.bin", "src/b.php"]
+        )
+        #expect(
+            try await RepositoryClones.read("src/b.php", at: commit, repository: "octo/app", under: root)
+                == .text(FileText("<?php\n// Needle here\nreturn needle();\n"))
+        )
+        #expect(
+            try await RepositoryClones.read("logo.bin", at: commit, repository: "octo/app", under: root)
+                == .binary
+        )
+
+        let found = try await RepositoryClones.search(
+            "NEEDLE", at: commit, repository: "octo/app", under: root, limit: 10
+        )
+        #expect(found.matches.map { "\($0.path):\($0.line)" } == ["src/b.php:2", "src/b.php:3"])
+        #expect(!found.more)
+        let capped = try await RepositoryClones.search(
+            "needle", at: commit, repository: "octo/app", under: root, limit: 1
+        )
+        #expect(capped.matches.count == 1 && capped.more)
+        let none = try await RepositoryClones.search(
+            "absent", at: commit, repository: "octo/app", under: root, limit: 10
+        )
+        #expect(none.matches.isEmpty)
+    }
+}
+
+@Suite("Browsing every file of a pull request's commit")
+@MainActor
+struct RepositoryBrowserTests {
+    @Test("The commit's files take the diff's in their place, and removed ones stay")
+    func merges() {
+        let changed = ChangedFile(path: "src/a.php", additions: 1, deletions: 0, change: .modified, patch: "@@")
+        let removed = ChangedFile(path: "old.php", additions: 0, deletions: 3, change: .removed, patch: "@@")
+        let all = RepositoryBrowser.merged(["src/a.php", "src/z.php", "README.md"], with: [changed, removed, .conversation])
+        #expect(all.map(\.path) == ["src/a.php", "src/z.php", "old.php", "README.md"])
+        #expect(all[0] == changed)
+        #expect(all[1].change == .other && all[1].patch == nil)
+    }
+
+    @Test("Only the folders on the way to a change start open")
+    func opensTheWayToChanges() {
+        let files = ["app/src/a.php", "app/test/b.php", "docs/x.md", "docs/y.md"].map {
+            ChangedFile(path: $0, additions: 0, deletions: 0, change: .other, patch: nil)
+        }
+        let shut = RepositoryBrowser.foldersAway(from: ["app/src/a.php"], in: FileTree.build(files))
+        #expect(shut == ["app/test/", "docs/"])
+    }
+
+    @Test("A whole file is one hunk of unchanged lines, numbered from one")
+    func patchOfAWholeFile() {
+        let patch = RepositoryBrowser.patch(of: FileText("one\ntwo\n"))
+        #expect(patch == "@@ -1,2 +1,2 @@\n one\n two")
+        #expect(DiffCache.shared.numbers(of: patch).compactMap { DiffSearch.line($0)?.number } == [1, 2])
+    }
+
+    @Test("Each occurrence git found is a match on the new side; one it folded differently is left out")
+    func hitsFromMatches() {
+        let hits = DiffSearch.hits(of: "ab", in: [
+            .init(path: "x", line: 4, text: "ab AB"),
+            .init(path: "y", line: 1, text: "nothing"),
+        ])
+        #expect(hits.count == 2)
+        #expect(hits.allSatisfy { $0.path == "x" && $0.anchor == DiffSpot(side: .new, number: 4) })
+    }
 }
 
 @Suite("Where the clones go, and how git is spoken to")

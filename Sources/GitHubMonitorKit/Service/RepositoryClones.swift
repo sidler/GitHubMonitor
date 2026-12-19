@@ -161,6 +161,7 @@ public enum RepositoryClones {
         under root: URL,
         token: String?,
         remote: String? = nil,
+        into place: URL? = nil,
         progress: @escaping @Sendable (Stage) async -> Void = { _ in }
     ) async throws -> URL {
         guard let git = git() else { throw Failure.gitMissing }
@@ -168,7 +169,7 @@ public enum RepositoryClones {
             token: token, base: ProcessInfo.processInfo.environment
         )
         let store = store(for: repository, under: root)
-        let tree = tree(for: repository, number: number, under: root)
+        let tree = place ?? tree(for: repository, number: number, under: root)
         let source = remote ?? Self.remote(for: repository)
 
         return try await gate.through(repository) {
@@ -249,6 +250,117 @@ public enum RepositoryClones {
         }
         _ = try? await Shell.run(
             git, ["-C", store.path, "worktree", "prune"], environment: environment
+        )
+    }
+
+    // MARK: - Reading a commit without a tree
+
+    /// Whether every file of this commit is in the clone, so it can be
+    /// listed, read and searched without the network.
+    ///
+    /// The clone is blobless, so a commit that is there need not have its
+    /// files: they arrive when a tree is checked out of it, and stay when
+    /// the tree is taken away. `--missing=print` names what is absent
+    /// rather than fetching it.
+    public static func holds(_ commit: String, repository: String, under root: URL) async -> Bool {
+        guard let outcome = try? await reading(
+            ["rev-list", "--objects", "--no-walk", "--missing=print", commit],
+            repository: repository, under: root
+        ), outcome.status == 0 else { return false }
+        return !String(decoding: outcome.output, as: UTF8.self)
+            .split(separator: "\n").contains { $0.hasPrefix("?") }
+    }
+
+    /// Every file in the commit, by path. Submodules are left out: there
+    /// is nothing in this clone to show of them.
+    public static func paths(at commit: String, repository: String, under root: URL) async throws -> [String] {
+        let outcome = try await reading(
+            ["ls-tree", "-r", "-z", commit], repository: repository, under: root
+        )
+        guard outcome.status == 0 else { throw Failure.failed(step: "list the files", why: outcome.why) }
+        return String(decoding: outcome.output, as: UTF8.self)
+            .split(separator: "\0")
+            .compactMap { entry in
+                // "<mode> <type> <object>\t<path>"
+                guard let tab = entry.firstIndex(of: "\t"),
+                    entry[..<tab].split(separator: " ").dropFirst().first == "blob" else { return nil }
+                return String(entry[entry.index(after: tab)...])
+            }
+    }
+
+    /// The most of one file the reader is handed as text.
+    public static let readableBytes = 2 * 1024 * 1024
+
+    /// One file of the commit.
+    public static func read(
+        _ path: String, at commit: String, repository: String, under root: URL
+    ) async throws -> FileContent {
+        let outcome = try await reading(
+            ["cat-file", "blob", "\(commit):\(path)"], repository: repository, under: root
+        )
+        guard outcome.status == 0 else { throw Failure.failed(step: "read \(path)", why: outcome.why) }
+        return content(of: outcome.output)
+    }
+
+    /// Text, or why not: the same test git itself makes, a nul byte in
+    /// the first eight thousand.
+    static func content(of data: Data) -> FileContent {
+        if data.prefix(8000).contains(0) { return .binary }
+        if data.count > readableBytes { return .tooLarge(bytes: data.count) }
+        return .text(FileText(String(decoding: data, as: UTF8.self)))
+    }
+
+    /// One line of the commit holding what was looked for.
+    public struct Match: Equatable, Sendable {
+        public let path: String
+        public let line: Int
+        public let text: String
+    }
+
+    /// The lines of the commit holding `text`, case aside, up to `limit`.
+    ///
+    /// `more` says there were others. git finds a hundred thousand lines
+    /// in a fifth of a second; it is drawing them that does not scale.
+    public static func search(
+        _ text: String, at commit: String, repository: String, under root: URL, limit: Int
+    ) async throws -> (matches: [Match], more: Bool) {
+        // shortcut: git folds case for ASCII only, so "Ä" does not find "ä"; use -P with (?i) if that bites.
+        let outcome = try await reading(
+            ["grep", "-I", "-i", "-F", "-n", "-z", "--no-color", "-e", text, commit],
+            repository: repository, under: root
+        )
+        // One is git's way of saying it found nothing.
+        guard outcome.status == 0 || outcome.status == 1 else {
+            throw Failure.failed(step: "search", why: outcome.why)
+        }
+        return matches(in: outcome.output, commit: commit, limit: limit)
+    }
+
+    /// git's "<commit>:<path>\0<line>\0<text>" lines, read.
+    static func matches(in output: Data, commit: String, limit: Int) -> (matches: [Match], more: Bool) {
+        var found: [Match] = []
+        for line in String(decoding: output, as: UTF8.self).split(separator: "\n") {
+            guard found.count < limit else { return (found, true) }
+            let parts = line.split(separator: "\0", maxSplits: 2, omittingEmptySubsequences: false)
+            guard parts.count == 3, let number = Int(parts[1]) else { continue }
+            let path = parts[0].hasPrefix(commit + ":") ? parts[0].dropFirst(commit.count + 1) : parts[0]
+            found.append(Match(path: String(path), line: number, text: String(parts[2])))
+        }
+        return (found, false)
+    }
+
+    /// Runs git on the clone with nothing fetched behind the reader's
+    /// back: a file that is not there fails at once rather than waiting
+    /// on GitHub, which is what makes the answers above safe to trust.
+    private static func reading(
+        _ arguments: [String], repository: String, under root: URL
+    ) async throws -> Shell.Outcome {
+        guard let git = git() else { throw Failure.gitMissing }
+        var environment = environment(token: nil, base: ProcessInfo.processInfo.environment)
+        environment["GIT_NO_LAZY_FETCH"] = "1"
+        return try await Shell.run(
+            git, ["-C", store(for: repository, under: root).path] + arguments,
+            environment: environment
         )
     }
 
