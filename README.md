@@ -87,9 +87,15 @@ Files are listed by path, so the column and the tree beside it move together.
 Line numbers down the side give each line's place in both files. Command-click
 several rows to open a window for each: the file lists are asked for together,
 so a handful opens about a third quicker. Type part of a path to narrow the
-tree, or hide the files you have already ticked as viewed. The tree reads
+tree (⌥⌘F), or hide the files you have already ticked as viewed. The tree reads
 folders first, then files, each alphabetically, and the diff and the pager
 follow the same order.
+
+**Search the whole diff.** ⌘F looks for text in every file of the review at
+once — the lines of the patch, the conversations on them and your own unsent
+remarks — and steps through the matches with Return or ⌘G. The tree shows only
+the files with matches and how many each holds; a file ticked as viewed opens
+for a match and keeps its tick.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="Docs/screenshots/dark/review.png">

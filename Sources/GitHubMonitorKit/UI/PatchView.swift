@@ -114,6 +114,7 @@ struct DiffOverlay: View {
     @StateObject private var hidesViewed = ViewFlag()
     @StateObject private var place = DiffPlace()
     @StateObject private var asked = AskedEvent()
+    @StateObject private var find = DiffFind()
 
     var body: some View {
         // The whole of whatever holds this, edge to edge. It used to be a
@@ -152,6 +153,85 @@ struct DiffOverlay: View {
             // saying three of six.
             place.go(to: place.path ?? files.first?.path)
         }
+        // Once the typing pauses rather than on every key: each search
+        // scrolls, and a scroll per letter had the column chasing
+        // destinations it was already leaving.
+        .task(id: find.text) {
+            try? await Task.sleep(for: .milliseconds(180))
+            guard !Task.isCancelled else { return }
+            find.search(searchFiles, fresh: true)
+        }
+        .onChange(of: find.isOpen) { find.search(searchFiles, fresh: true) }
+        // A remark added or a conversation answered moves the matches,
+        // and the place is kept rather than sent back to the first.
+        .onChange(of: threads) { find.search(searchFiles, fresh: false) }
+        .onChange(of: draft?.comments) { find.search(searchFiles, fresh: false) }
+    }
+
+    /// What the search looks through: every file, with what was said
+    /// about it and what you have written about it.
+    private var searchFiles: [DiffSearchFile] {
+        let threads = conversations
+        return files.map { file in
+            DiffSearchFile(
+                path: file.path, patch: file.patch,
+                threads: ReviewThreadPlacement.inFile(threads, path: file.path),
+                drafts: draft?.comments(in: file.path) ?? []
+            )
+        }
+    }
+
+    /// The keys of the search. Behind the content rather than in a menu,
+    /// for the reason `FilterField` gives: the shortcut should reach the
+    /// window in front, and several reviews may be open.
+    private var findKeys: some View {
+        Group {
+            Button("Find") { find.open() }
+                .keyboardShortcut("f", modifiers: .command)
+            Button("Find Next") { find.step(1) }
+                .keyboardShortcut("g", modifiers: .command)
+            Button("Find Previous") { find.step(-1) }
+                .keyboardShortcut("g", modifiers: [.command, .shift])
+        }
+        .opacity(0)
+        .accessibilityHidden(true)
+    }
+
+    /// Scrolls to a match: to its file first, then to its line.
+    ///
+    /// Two steps because one does not arrive. A row inside a file the
+    /// column has not built yet cannot be found by name; once the file
+    /// is there, a row of it can, however far down.
+    private func show(_ hit: DiffHit, with reader: ScrollViewProxy) {
+        let unfolding = viewed?.state(hit.path).isFolded == true && !find.revealed.contains(hit.path)
+        if unfolding { find.reveal(hit.path) }
+        let elsewhere = hit.path != place.path
+        // Not gliding, unlike a click in the tree: the second step has to
+        // find the file where it will be, not where it is passing.
+        if elsewhere { place.go(to: hit.path) }
+        guard let target = target(of: hit) else { return }
+        // A line in the middle; a comment just under the top, with the
+        // line it is about above it and room below for the rest of it.
+        let anchor: UnitPoint = if case .line = hit.place { .center } else { UnitPoint(x: 0, y: 0.2) }
+        // One jump at a time: a step taken while the last is still on its
+        // way replaces it rather than racing it.
+        find.scrolling?.cancel()
+        find.scrolling = Task { @MainActor in
+            if elsewhere || unfolding { try? await Task.sleep(for: .milliseconds(250)) }
+            guard !Task.isCancelled else { return }
+            reader.scrollTo(target, anchor: anchor)
+        }
+    }
+
+    /// The name of the row a match is drawn on, in the layout on screen.
+    private func target(of hit: DiffHit) -> String? {
+        guard let line = hit.anchor,
+            let patch = files.first(where: { $0.path == hit.path })?.patch else { return nil }
+        guard layout == .sideBySide, !DiffSideBySide.isOneSided(patch) else {
+            return DiffSearch.target(hit.path, line)
+        }
+        return DiffSearch.row(showing: line, in: DiffCache.shared.rows(of: patch))
+            .map { DiffSearch.target(hit.path, $0) }
     }
 
     /// The bar of controls, and under it the tree and the patch.
@@ -188,6 +268,7 @@ struct DiffOverlay: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background { findKeys }
     }
 
     /// Said rather than acted on. The code on screen is the code the
@@ -306,6 +387,13 @@ struct DiffOverlay: View {
             // the header is where the room runs out first.
 
             Spacer(minLength: 12)
+
+            Button { find.open() } label: {
+                Image(systemName: "magnifyingglass")
+            }
+            .buttonStyle(.accessoryBar)
+            .help("Find in the diff and its comments (\u{2318}F)")
+            .accessibilityLabel("Find in the diff")
 
             if let setLayout {
                 // Here as well as in Settings and the View menu, because
@@ -560,7 +648,9 @@ struct DiffOverlay: View {
         // here instead, where they can be seen to work.
         VStack(spacing: 0) {
         HStack(spacing: 6) {
-            FilterField(prompt: "Filter files", text: $narrowing.text)
+            FilterField(
+                prompt: "Filter files", text: $narrowing.text, shortcut: [.command, .option]
+            )
             Button { hidesViewed.isOn.toggle() } label: {
                 Image(systemName: hidesViewed.isOn ? "eye.slash.fill" : "eye.slash")
                     .foregroundStyle(hidesViewed.isOn ? Ink.blue : Ink.secondary)
@@ -583,6 +673,7 @@ struct DiffOverlay: View {
                 viewed: viewed?.states ?? [:],
                 comments: ReviewThreadPlacement.openCounts(conversations),
                 drafts: draft?.countsByPath ?? [:],
+                found: find.query != nil ? find.counts : [:],
                 // The same content the page lists, so the badge and
                 // the page cannot disagree about how much is there.
                 conversationCount: conversation.map { withThreads($0).count } ?? 0,
@@ -610,10 +701,18 @@ struct DiffOverlay: View {
     /// column beside it stays whole: the tree is how you get to a file,
     /// not what you are reading.
     private var treeFiles: [ChangedFile] {
-        listedFiles.filter {
-            // A ticked file only. A dismissed one was ticked and has
-            // changed since, which makes it the one to read again.
-            if hidesViewed.isOn, viewed?.states[$0.path] == .viewed { return false }
+        let found = find.query != nil ? find.counts : nil
+        return listedFiles.filter {
+            // While searching, the files with matches -- ticked or not:
+            // a count of seventeen over a tree holding twelve of them
+            // would be a count nobody could follow.
+            if let found {
+                if found[$0.path] == nil { return false }
+            } else if hidesViewed.isOn, viewed?.states[$0.path] == .viewed {
+                // A ticked file only. A dismissed one was ticked and has
+                // changed since, which makes it the one to read again.
+                return false
+            }
             // The conversation answers to its own name rather than to
             // the path nobody can type.
             return TextFilter.keeps(
@@ -649,7 +748,13 @@ struct DiffOverlay: View {
         // view `maxWidth: .infinity` resolves to the content's own width, so
         // every band stopped at the end of its longest line and a diff of
         // short lines sat in a narrow column of colour.
-        return GeometryReader { proxy in
+        return VStack(spacing: 0) {
+            if find.isOpen {
+                DiffFindBar(find: find)
+                Divider()
+            }
+            ScrollViewReader { reader in
+        GeometryReader { proxy in
             ScrollView(.vertical) {
                 // Pinned headers: the file being read keeps its name at the
                 // top of the column, and the next file's header pushes it
@@ -671,7 +776,12 @@ struct DiffOverlay: View {
                     }
                 }
                 .scrollTargetLayout()
-                .padding(.vertical, 12)
+                // Nothing above the first header. A header pinned while
+                // its file scrolls sits flush under the bar; with room
+                // above, an unscrolled one -- a short file, or any file
+                // at its top -- sat twelve points lower, and the header
+                // seemed to change size with the length of the file.
+                .padding(.bottom, 12)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             // Asymmetric on purpose: what comes back is where the reader
@@ -689,6 +799,12 @@ struct DiffOverlay: View {
                 guard destination != nil else { return }
                 Task { @MainActor in place.wanted = nil }
             }
+        }
+            .onChange(of: find.jumpRequest) {
+                if let hit = find.current { show(hit, with: reader) }
+            }
+            }
+            .environment(\.diffFind, find.marks)
         }
     }
 
@@ -790,6 +906,9 @@ struct DiffOverlay: View {
                 writing: wholeReview,
                 mentioning: writing?.mentioning
             )
+            // Not searched, so not marked: a mark the count leaves out is
+            // one nobody can step to.
+            .environment(\.diffFind, nil)
         } else {
             changedFileBody(file, width: width, threads: threads)
         }
@@ -803,7 +922,7 @@ struct DiffOverlay: View {
             // A ticked file keeps its header and its place, and folds the
             // patch away. Folded rather than hidden: the point of the tick
             // is "done with this for now", not "never show me again".
-            if state.isFolded {
+            if state.isFolded, !find.revealed.contains(file.path) {
                 Text("Viewed \u{2014} click the tick to unfold it again")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -958,6 +1077,7 @@ struct PatchLines: View {
     /// The remarks being written. Handed in rather than owned: they
     /// belong to the review, not to whichever file is on screen.
     @ObservedObject var boxes: DraftBoxes
+    @Environment(\.diffFind) private var find
     @StateObject private var hovered = HoveredRow()
     /// The block being drawn out with the pointer, if one is.
     @StateObject private var drag = GutterDrag()
@@ -1291,6 +1411,8 @@ struct PatchLines: View {
     ) -> some View {
         let kind = DiffLineKind(line: line.text, insideHunk: line.insideHunk)
         let split = DiffWords.split(line.text, emphasis: line.emphasis)
+        let spot = DiffSearch.line(line.number)
+        let marks = find?.marks(in: split.body, path: path, at: spot) ?? (found: [], current: nil)
         return HStack(alignment: .top, spacing: 0) {
             if showsLineNumbers {
                 if writing != nil, let place = Self.addable(line.number) {
@@ -1317,7 +1439,9 @@ struct PatchLines: View {
                 insideComment: line.insideComment,
                 font: .system(size: fontSize).monospaced(),
                 emphasis: split.emphasis,
-                emphasisTint: kind.emphasis
+                emphasisTint: kind.emphasis,
+                found: marks.found,
+                current: marks.current
             )
             .foregroundStyle(kind.textTint)
             .padding(.trailing, 12)
@@ -1345,6 +1469,9 @@ struct PatchLines: View {
         // every frame of a scroll.
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: line.text))
+        // What the search scrolls to. Named by file and line rather than
+        // by position, so it is one name in the whole column.
+        .id(spot.map { DiffSearch.target(path, $0) } ?? "\(path)\u{1}#\(line.id)")
     }
 
     /// The mark on a line a conversation hangs off.
@@ -1616,6 +1743,8 @@ struct FileTreeRows: View {
     /// apart from the count above it: one is what the review is waiting
     /// on, the other is what you have not sent yet.
     var drafts: [String: Int] = [:]
+    /// How many matches of the search each file holds, while there is one.
+    var found: [String: Int] = [:]
     /// How much has been said about the pull request rather than about
     /// a line of it, for the entry at the end. Nought draws no badge,
     /// which is what an untouched conversation deserves.
@@ -1706,6 +1835,15 @@ struct FileTreeRows: View {
                 }
                 .font(.caption2)
                 .foregroundStyle(.secondary)
+            }
+            if let hits = found[file.path] {
+                HStack(spacing: 2) {
+                    Image(systemName: "magnifyingglass")
+                    Text(verbatim: "\(hits)").monospacedDigit()
+                }
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(Ink.yellow)
+                .help(hits == 1 ? "1 match" : "\(hits) matches")
             }
             if let mine = drafts[file.path], mine > 0 {
                 draftBadge(mine)

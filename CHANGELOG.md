@@ -5,6 +5,8 @@ What changed in each released version. The app shows this file itself, under
 
 ## Unreleased
 
+- **Search the whole diff** — ⌘F finds text in every file and its comments;
+  the file filter moves to ⌥⌘F.
 - **Full review checks the ticket** — it reads the issue the pull request
   resolves and reports requirements the change misses.
 

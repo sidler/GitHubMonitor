@@ -45,6 +45,7 @@ struct SideBySidePatch: View {
     /// The remarks being written. Handed in rather than owned: they
     /// belong to the review, not to whichever file is on screen.
     @ObservedObject var boxes: DraftBoxes
+    @Environment(\.diffFind) private var find
     @StateObject private var hovered = HoveredRow()
     /// Where a block of lines starts, the same as the one-column diff.
     @StateObject private var anchor = DraftAnchor()
@@ -76,6 +77,10 @@ struct SideBySidePatch: View {
                         cell(row, side: .new, width: width)
                     }
                     .fixedSize(horizontal: false, vertical: true)
+                    // What the search scrolls to, named the way the one
+                    // column names its rows -- by the right-hand line
+                    // where there is one. See `DiffSearch.row(showing:)`.
+                    .id(row.line.map { DiffSearch.target(path, $0) } ?? "\(path)\u{1}#\(row.id)")
                     // The rule a conversation carries, continued up over
                     // the line it is about -- at the row's left edge,
                     // which is where the conversation's own starts, so
@@ -252,6 +257,13 @@ struct SideBySidePatch: View {
     private func cell(_ row: Row, side: ReviewThread.Side, width: CGFloat) -> some View {
         let text = self.text(row, side: side)
         let kind = text.map { DiffLineKind(line: $0.whole) }
+        // An unchanged line is on both sides and counted once, on the
+        // right; marked on the left as well it would be two marks for
+        // one match.
+        let searched = side == .new || kind != .context
+        let marks = text.flatMap { text in
+            searched ? find?.marks(in: text.body, path: path, at: text.spot) : nil
+        } ?? (found: [], current: nil)
         return HStack(alignment: .top, spacing: 0) {
             if showsLineNumbers {
                 gutter(row, side: side)
@@ -271,7 +283,9 @@ struct SideBySidePatch: View {
                     insideComment: text.insideComment,
                     font: font,
                     emphasis: text.emphasis,
-                    emphasisTint: kind?.emphasis ?? .clear
+                    emphasisTint: kind?.emphasis ?? .clear,
+                    found: marks.found,
+                    current: marks.current
                 )
                     .foregroundStyle(kind?.textTint ?? Color(nsColor: .labelColor))
                     .padding(.trailing, 12)
@@ -297,6 +311,9 @@ struct SideBySidePatch: View {
         /// Whether the line above this one, on this side of the patch,
         /// left a block comment open.
         var insideComment: Bool = false
+        /// Which line of the file this is, for the search. Nil for what
+        /// is in neither file.
+        var spot: DiffSpot?
     }
 
     private func text(_ row: Row, side: ReviewThread.Side) -> Piece? {
@@ -323,7 +340,8 @@ struct SideBySidePatch: View {
                 body: split.body, emphasis: split.emphasis,
                 insideComment: DiffCache.shared
                     .comments(in: patch, language: language)
-                    .isInsideComment(line: cell.number, side: side)
+                    .isInsideComment(line: cell.number, side: side),
+                spot: cell.number.map { DiffSpot(side: side, number: $0) }
             )
         }
     }
@@ -546,5 +564,11 @@ struct SideBySidePatch: View {
         var carrying: [ReviewThread] = []
 
         var isHunk: Bool { if case .hunk = kind { true } else { false } }
+
+        /// The line a pair is named by, for the search to scroll to.
+        var line: DiffSpot? {
+            guard case .pair(let left, let right) = kind else { return nil }
+            return DiffSearch.line(left: left, right: right)
+        }
     }
 }

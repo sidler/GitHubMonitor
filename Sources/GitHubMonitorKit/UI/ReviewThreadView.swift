@@ -34,6 +34,7 @@ struct ReviewThreadView: View {
     /// kind of thing as the `Disclosure` the detail pane's folded
     /// description uses, with the rule about resolving written into it.
     @StateObject private var fold: ThreadFold
+    @Environment(\.diffFind) private var find
 
     init(
         thread: ReviewThread,
@@ -268,6 +269,16 @@ struct ReviewThreadView: View {
         .onChange(of: thread.isResolved) { _, resolved in
             withAnimation(.easeOut(duration: 0.15)) { fold.settled(resolved: resolved) }
         }
+        // A match the search is showing is opened to, settled or not.
+        .onChange(of: holdsCurrent, initial: true) { _, holds in
+            if holds, !fold.isExpanded { fold.toggle() }
+        }
+    }
+
+    private var holdsCurrent: Bool {
+        guard let find else { return false }
+        return thread.comments.contains { find.isCurrent($0.id) }
+            || replies.contains { find.isCurrent($0.id.uuidString) }
     }
 }
 
@@ -335,6 +346,7 @@ extension ReviewThreadView {
 /// One remark, with who made it and when.
 struct ReviewCommentView: View {
     let comment: IssueComment
+    @Environment(\.diffFind) private var find
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
@@ -367,6 +379,20 @@ struct ReviewCommentView: View {
         // than the hunk it is about.
         .padding(.vertical, 4)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .findCurrent(find?.isCurrent(comment.id) == true)
+    }
+}
+
+extension View {
+    /// The ground under the comment the search is showing.
+    func findCurrent(_ isCurrent: Bool) -> some View {
+        background {
+            if isCurrent {
+                RoundedRectangle(cornerRadius: ReviewThreadView.innerRadius)
+                    .fill(FindInk.current.opacity(0.3))
+                    .padding(-4)
+            }
+        }
     }
 }
 
@@ -380,6 +406,7 @@ struct ReviewCommentView: View {
 struct OutdatedThreadsView: View {
     let threads: [ReviewThread]
     @StateObject private var disclosure = Disclosure()
+    @Environment(\.diffFind) private var find
 
     private var isOpen: Bool { disclosure.isExpanded }
 
@@ -411,6 +438,14 @@ struct OutdatedThreadsView: View {
         }
         .padding(.horizontal, 12)
         .padding(.bottom, 4)
+        .onChange(of: holdsCurrent, initial: true) { _, holds in
+            if holds { disclosure.isExpanded = true }
+        }
+    }
+
+    private var holdsCurrent: Bool {
+        guard let find else { return false }
+        return threads.contains { $0.comments.contains { find.isCurrent($0.id) } }
     }
 
     private var label: String {

@@ -334,6 +334,7 @@ struct DraftRemarkView: View {
     /// two outlines saying the same thing; nested, the separator above
     /// it has already said where it starts.
     var alone = true
+    @Environment(\.diffFind) private var find
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -370,6 +371,7 @@ struct DraftRemarkView: View {
             MarkdownText(source: comment.body, overflowNote: "")
                 .font(.callout)
         }
+        .findCurrent(find?.isCurrent(comment.id.uuidString) == true)
         .frame(maxWidth: ReviewThreadView.measure, alignment: .leading)
         .padding(alone ? ReviewThreadView.lining : 0)
         .frame(maxWidth: .infinity, alignment: .leading)

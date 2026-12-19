@@ -31,6 +31,9 @@ enum TextFilter {
 struct FilterField: View {
     let prompt: String
     @Binding var text: String
+    /// What goes with F to reach it. Command alone, except in the diff,
+    /// where Command-F searches the code and this box steps aside.
+    var shortcut: EventModifiers = .command
 
     @FocusState private var focused: Bool
 
@@ -68,7 +71,7 @@ struct FilterField: View {
         // layout, and a shortcut on one out of the layout never fires.
         .background {
             Button("Filter") { focused = true }
-                .keyboardShortcut("f", modifiers: .command)
+                .keyboardShortcut("f", modifiers: shortcut)
                 .opacity(0)
                 .accessibilityHidden(true)
         }

@@ -17,6 +17,9 @@ struct MarkdownText: View {
     /// somebody else's issue has its rest on GitHub instead.
     var overflowNote: LocalizedStringKey = "More in the window"
 
+    /// What the diff's search is looking for, when this is drawn in one.
+    @Environment(\.diffFind) private var find
+
     private var blocks: [MarkdownBlock] { MarkdownDocument.blocks(from: source) }
 
     var body: some View {
@@ -83,7 +86,10 @@ struct MarkdownText: View {
         case .code(let text, let language):
             // Horizontally scrollable: wrapping code changes what it says.
             ScrollView(.horizontal, showsIndicators: false) {
-                CodeText(source: text, language: language)
+                CodeText(
+                    source: text, language: language,
+                    found: find.map { DiffSearch.ranges(of: $0.query, in: text) } ?? []
+                )
                     .padding(8)
             }
             .background(
@@ -273,7 +279,7 @@ struct MarkdownText: View {
                 failurePolicy: .returnPartiallyParsedIfPossible
             )
         )) ?? AttributedString(text)
-        return Self.tinted(parsed)
+        return Self.found(Self.tinted(parsed), query: find?.query)
     }
 
     /// Puts a band behind code spans.
@@ -287,6 +293,24 @@ struct MarkdownText: View {
     /// fix the size, overriding whatever the view around it asked for, and
     /// a code span at the wrong size is worse than one at the right size
     /// without the shape.
+    /// Marks the diff's search in rendered prose.
+    ///
+    /// Looked for in what is shown rather than in the source, which has
+    /// the Markdown's own brackets and stars in it. The count is taken
+    /// from the source, so a match inside a link's address is counted and
+    /// not drawn -- shortcut: rare in a review comment; mark link
+    /// addresses too if it turns out not to be.
+    static func found(_ text: AttributedString, query: String?) -> AttributedString {
+        guard let query else { return text }
+        var result = text
+        for range in DiffSearch.ranges(of: query, in: String(result.characters)) {
+            let from = result.index(result.startIndex, offsetByCharacters: range.location)
+            let to = result.index(from, offsetByCharacters: range.length)
+            result[from..<to].backgroundColor = FindInk.match
+        }
+        return result
+    }
+
     static func tinted(_ text: AttributedString) -> AttributedString {
         var result = text
         let spans = result.runs.compactMap { run -> Range<AttributedString.Index>? in

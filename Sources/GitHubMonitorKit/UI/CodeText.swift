@@ -21,6 +21,10 @@ struct CodeText: View {
     /// The band those stretches sit on, which is the row's own colour at
     /// greater strength. Clear leaves them bold and nothing more.
     var emphasisTint: Color = .clear
+    /// Matches of the diff's search, and the one it is showing. Drawn
+    /// over everything else: they are what was just asked for.
+    var found: [ChangedRange] = []
+    var current: ChangedRange?
 
     var body: some View {
         Text(PaintedCode.shared.text(for: self))
@@ -58,21 +62,32 @@ struct CodeText: View {
     /// `AttributedString` indexes the same way, so the two agree even where
     /// a line holds characters that are several bytes long.
     private func marked(_ text: AttributedString) -> AttributedString {
-        guard !emphasis.isEmpty else { return text }
+        guard !emphasis.isEmpty || !found.isEmpty else { return text }
         var result = text
         let count = result.characters.count
 
-        for range in emphasis {
+        func span(_ range: ChangedRange) -> Range<AttributedString.Index>? {
             let start = max(0, min(range.location, count))
             let end = max(start, min(range.end, count))
-            guard start < end else { continue }
+            guard start < end else { return nil }
+            return result.index(result.startIndex, offsetByCharacters: start)
+                ..< result.index(result.startIndex, offsetByCharacters: end)
+        }
 
-            let from = result.index(result.startIndex, offsetByCharacters: start)
-            let to = result.index(result.startIndex, offsetByCharacters: end)
-            result[from..<to].inlinePresentationIntent = .stronglyEmphasized
+        for range in emphasis {
+            guard let span = span(range) else { continue }
+            result[span].inlinePresentationIntent = .stronglyEmphasized
             if emphasisTint != .clear {
-                result[from..<to].backgroundColor = emphasisTint
+                result[span].backgroundColor = emphasisTint
             }
+        }
+        for range in found {
+            guard let span = span(range) else { continue }
+            result[span].backgroundColor = FindInk.match
+        }
+        if let current, let span = span(current) {
+            result[span].backgroundColor = FindInk.current
+            result[span].foregroundColor = FindInk.currentText
         }
         return result
     }
@@ -148,6 +163,8 @@ final class PaintedCode {
         let insideComment: Bool
         let emphasis: [ChangedRange]
         let tint: Color
+        let found: [ChangedRange]
+        let current: ChangedRange?
     }
 
     /// How many lines are held before the generation rolls.
@@ -180,7 +197,8 @@ final class PaintedCode {
         let key = Key(
             source: code.source, language: code.language,
             insideComment: code.insideComment,
-            emphasis: code.emphasis, tint: code.emphasisTint
+            emphasis: code.emphasis, tint: code.emphasisTint,
+            found: code.found, current: code.current
         )
         if let known = fresh[key] { return known }
         if let known = stale[key] {
