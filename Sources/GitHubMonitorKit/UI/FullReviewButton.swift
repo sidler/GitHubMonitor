@@ -229,6 +229,11 @@ struct FullReviewPanel: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(FullReviewWords.name(step.kind))
                     .font(.callout.weight(isNow ? .semibold : .regular))
+                if step.kind == .ticket, let tickets = run.tickets {
+                    Text(FullReviewWords.tickets(tickets, unread: run.unreadTickets))
+                        .font(.caption)
+                        .foregroundStyle(Ink.secondary)
+                }
                 if step.kind == .reading {
                     Text(FullReviewWords.tally(run))
                         .font(.caption)
@@ -296,6 +301,7 @@ enum FullReviewWords {
         if let step = run.current {
             let elapsed = duration(now.timeIntervalSince(run.steps.first?.started ?? step.started))
             switch step.kind {
+            case .ticket: return "Reading the ticket \u{00B7} \(elapsed)"
             case .cloning: return "Cloning \u{00B7} \(elapsed)"
             case .fetching: return "Fetching \u{00B7} \(elapsed)"
             case .checkingOut: return "Checking out \u{00B7} \(elapsed)"
@@ -316,11 +322,28 @@ enum FullReviewWords {
 
     static func name(_ kind: FullReviewStep.Kind) -> String {
         switch kind {
+        case .ticket: "Reading the ticket"
         case .cloning: "Cloning the repository"
         case .fetching: "Fetching the pull request"
         case .checkingOut: "Checking out its commit"
         case .reading: "Claude Code reviewing"
         }
+    }
+
+    /// Which tickets the review checks the change against -- or that it
+    /// has none, which is worth saying: a review that could not check the
+    /// requirements should not look as though it had.
+    static func tickets(_ tickets: [String], unread: [String] = []) -> String {
+        var said = tickets.joined(separator: ", ")
+        if !unread.isEmpty {
+            if !said.isEmpty { said += "; " }
+            said += "could not read \(unread.joined(separator: ", "))"
+        }
+        if tickets.isEmpty {
+            said += said.isEmpty ? "No ticket linked" : ""
+            said += " \u{2014} requirements not checked"
+        }
+        return said
     }
 
     static func tally(_ run: FullReviewRun) -> String {

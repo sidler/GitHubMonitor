@@ -129,7 +129,10 @@ written, it opens the pull request on GitHub instead.
 **A full review before yours.** *Full review* checks the pull request out at
 its own commit, in a clone the app keeps for itself, and has Claude Code read
 it with the whole repository open — the callers of what changed, the tests, the
-project's own `CLAUDE.md`. It can read, never run or change: it is given the
+project's own `CLAUDE.md`. First it reads the ticket the pull request resolves
+— the issue its title opens with, or the one it closes — and checks the change
+against it: a requirement missed or half done comes back as a remark or a note,
+and the run says when there was no ticket to check. It can read, never run or change: it is given the
 tools that read and no others, so nothing in the pull request is executed on
 your machine. Your own checkouts are never touched. What it finds comes back as
 your own unsent drafts: remarks on the diff's lines under a conventional word,

@@ -15,7 +15,7 @@ public struct ProposedNote: Hashable, Sendable {
 /// One step of a full review, and how long it took.
 public struct FullReviewStep: Equatable, Sendable {
     public enum Kind: Equatable, Sendable {
-        case cloning, fetching, checkingOut, reading
+        case ticket, cloning, fetching, checkingOut, reading
     }
 
     public let kind: Kind
@@ -53,6 +53,12 @@ public struct FullReviewRun: Equatable, Sendable {
     public private(set) var filesRead: Set<String> = []
     public private(set) var searches = 0
     public private(set) var ending: Ending?
+    /// The tickets the review was given, by reference. Empty where none
+    /// is linked; nil until they have been looked for.
+    public private(set) var tickets: [String]?
+    /// Tickets the pull request names that could not be read, so the
+    /// panel does not say "none" about one that is there.
+    public private(set) var unreadTickets: [String] = []
 
     public init() {}
 
@@ -71,6 +77,11 @@ public struct FullReviewRun: Equatable, Sendable {
         guard steps.last?.kind != kind else { return }
         closeLast(at: now)
         steps.append(FullReviewStep(kind: kind, started: now))
+    }
+
+    mutating func read(tickets: [String], unread: [String] = []) {
+        self.tickets = tickets
+        unreadTickets = unread
     }
 
     mutating func saw(_ activity: ReviewActivity) {
@@ -177,17 +188,58 @@ public enum FullReview {
         Bodies and the summary are GitHub-flavoured markdown.
         """
 
+    /// How much of one ticket's text goes in. A ticket is a page or two;
+    /// one that is longer is carrying logs, and the start says what it
+    /// asks for.
+    static let mostTicketCharacters = 20_000
+
+    /// What the change was asked to do, and the order to check it in.
+    ///
+    /// A section of its own rather than words in the brief: the brief is
+    /// the reviewer's to rewrite, and checking a change against its
+    /// ticket is what a full review is for whatever else it is told.
+    static func requirements(_ tickets: [LinkedSummary]) -> String {
+        guard !tickets.isEmpty else {
+            return """
+                No ticket is linked to this pull request, so there are no \
+                written requirements to check it against.
+                """
+        }
+        var parts = ["""
+            The ticket this pull request is meant to resolve is below. Read it \
+            before the code. Then check whether the change does what it asks: \
+            a requirement the change misses, gets wrong or only half does is a \
+            finding -- a remark labelled issue on the line where it should have \
+            happened, or a note where there is no such line. A requirement the \
+            change meets needs no remark. Where there is a summary, say in it \
+            whether the change does what the ticket asks.
+            """]
+        for ticket in tickets {
+            let body = ticket.body.trimmingCharacters(in: .whitespacesAndNewlines)
+            parts += [
+                "",
+                "--- Ticket \(ticket.reference.id): \(ticket.title)",
+                body.isEmpty
+                    ? "(The ticket has no description.)"
+                    : String(body.prefix(mostTicketCharacters)),
+            ]
+        }
+        return parts.joined(separator: "\n")
+    }
+
     /// The brief, then the reviewer's own voice where one has been
-    /// learned, then the fixed shape, then the diff.
+    /// learned, then the ticket, then the fixed shape, then the diff.
     ///
     /// The voice after the brief, and saying so: what somebody writes
     /// into the brief today outranks what their old reviews suggest.
     static func prompt(
-        for files: [ChangedFile], brief: String = defaultBrief, voice: String = ""
+        for files: [ChangedFile], brief: String = defaultBrief, voice: String = "",
+        tickets: [LinkedSummary] = []
     ) -> String {
         let asked = brief.trimmingCharacters(in: .whitespacesAndNewlines)
         var parts = [asked.isEmpty ? defaultBrief : asked, ""]
         if let voice = VoiceProfile.addendum(voice) { parts += [voice, ""] }
+        parts += [requirements(tickets), ""]
         parts += [shape, ""]
         parts += ClaudeCode.patches(of: files)
         return parts.joined(separator: "\n")
@@ -259,7 +311,7 @@ public enum FullReview {
     /// button's Stop does.
     public static func run(
         on files: [ChangedFile], in tree: URL, brief: String = defaultBrief,
-        voice: String = "",
+        voice: String = "", tickets: [LinkedSummary] = [],
         onActivity: @escaping @Sendable (ReviewActivity) -> Void = { _ in }
     ) async throws -> Outcome {
         guard let executable = ClaudeCode.executable() else { throw ClaudeCode.Failure.notInstalled }
@@ -277,7 +329,7 @@ public enum FullReview {
                 "--disable-slash-commands",
             ],
             in: tree,
-            input: Data(prompt(for: files, brief: brief, voice: voice).utf8),
+            input: Data(prompt(for: files, brief: brief, voice: voice, tickets: tickets).utf8),
             onLine: { line in
                 for activity in activities(in: line, under: tree) { onActivity(activity) }
             }

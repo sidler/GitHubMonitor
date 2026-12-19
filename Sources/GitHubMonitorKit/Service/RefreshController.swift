@@ -2075,8 +2075,12 @@ public final class RefreshController {
         let voice = state.settings.fullReviewVoice
         let token = token
         let id = item.id
+        // The tickets the pull request says it resolves: the number its
+        // title opens with, and whatever GitHub has it closing. A ticket it
+        // only mentions is context, not the thing to check it against.
+        let wanted = state.links(of: item).filter { $0.kind == .closes }.map(\.reference)
         var run = FullReviewRun()
-        run.begin(.fetching)
+        run.begin(.ticket)
         state.fullReviews[id] = run
 
         // Built out here, where `self` is not yet the task's captured
@@ -2098,6 +2102,15 @@ public final class RefreshController {
         fullReviewTasks[id] = Task { [weak self] in
             var tree: URL?
             do {
+                let tickets = await self?.tickets(wanted) ?? []
+                let read = Set(tickets.map(\.reference))
+                self?.update(id) {
+                    $0.read(
+                        tickets: tickets.map(\.reference.id),
+                        unread: wanted.filter { !read.contains($0) }.map(\.id)
+                    )
+                }
+                try Task.checkCancellation()
                 let prepared = try await RepositoryClones.prepare(
                     repository: item.repository, number: item.number, commit: commit,
                     under: root, token: token, progress: report
@@ -2106,7 +2119,8 @@ public final class RefreshController {
                 try Task.checkCancellation()
                 self?.update(id) { $0.begin(.reading) }
                 let outcome = try await FullReview.run(
-                    on: files, in: prepared, brief: brief, voice: voice, onActivity: saw
+                    on: files, in: prepared, brief: brief, voice: voice, tickets: tickets,
+                    onActivity: saw
                 )
                 try Task.checkCancellation()
                 self?.land(outcome, on: item, commit: commit)
@@ -2128,6 +2142,28 @@ public final class RefreshController {
             }
             self?.fullReviewTasks[id] = nil
         }
+    }
+
+    /// The tickets a full review checks the change against: the ones
+    /// already looked up for the panel beside the diff, and the rest asked
+    /// for now. One that cannot be had is left out rather than holding up
+    /// the review; the run says which.
+    private func tickets(_ references: [ItemReference]) async -> [LinkedSummary] {
+        func known() -> [LinkedSummary] {
+            references.compactMap {
+                if case .loaded(let summary) = state.linkedSummaries[$0.id] { summary } else { nil }
+            }
+        }
+        let missing = references.filter {
+            if case .loaded = state.linkedSummaries[$0.id] { false } else { true }
+        }
+        if let service, !missing.isEmpty,
+            let fetched = try? await service.linkedItems(missing) {
+            for (reference, summary) in fetched.summaries {
+                state.linkedSummaries[reference.id] = summary
+            }
+        }
+        return known()
     }
 
     /// Changes a run that is still going. A late word from git or Claude

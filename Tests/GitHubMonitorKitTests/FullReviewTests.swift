@@ -456,3 +456,65 @@ struct FullReviewStreamTests {
         #expect(FullReviewWords.duration(3_725) == "62:05")
     }
 }
+
+@Suite("Checking a full review against its ticket")
+struct FullReviewTicketTests {
+    private let files = [
+        ChangedFile(
+            path: "a.php", additions: 1, deletions: 0, change: .modified,
+            patch: "@@ -1,1 +1,2 @@\n one\n+two\n"
+        )
+    ]
+
+    private func ticket(_ body: String) -> LinkedSummary {
+        LinkedSummary(
+            reference: ItemReference(repository: "octo/server", number: 318),
+            kind: .issue, state: .open, title: "Order the migrations",
+            author: "dara", url: URL(string: "https://github.com/octo/server/issues/318")!,
+            createdAt: .distantPast, updatedAt: .distantPast, body: body
+        )
+    }
+
+    @Test("The ticket comes after the brief and before the shape and the diff")
+    func order() throws {
+        let prompt = FullReview.prompt(
+            for: files, brief: "BRIEF", tickets: [ticket("Run 0901123000 after the column exists.")]
+        )
+        let brief = try #require(prompt.range(of: "BRIEF"))
+        let heading = try #require(prompt.range(of: "--- Ticket octo/server#318: Order the migrations"))
+        let body = try #require(prompt.range(of: "Run 0901123000 after the column exists."))
+        let shape = try #require(prompt.range(of: "Answer with JSON"))
+        let diff = try #require(prompt.range(of: "+two"))
+        #expect(brief.lowerBound < heading.lowerBound)
+        #expect(heading.lowerBound < body.lowerBound)
+        #expect(body.lowerBound < shape.lowerBound)
+        #expect(shape.lowerBound < diff.lowerBound)
+        #expect(prompt.contains("check whether the change does what it asks"))
+    }
+
+    @Test("Without a ticket the review is told there is nothing to check against")
+    func none() {
+        let prompt = FullReview.prompt(for: files, brief: "BRIEF")
+        #expect(prompt.contains("No ticket is linked"))
+        #expect(!prompt.contains("--- Ticket"))
+    }
+
+    @Test("A long ticket is cut, an empty one says so")
+    func length() {
+        let long = String(repeating: "x", count: FullReview.mostTicketCharacters + 500)
+        let cut = FullReview.requirements([ticket(long)])
+        #expect(!cut.contains(long))
+        #expect(cut.contains(String(repeating: "x", count: FullReview.mostTicketCharacters)))
+        #expect(FullReview.requirements([ticket("  ")]).contains("(The ticket has no description.)"))
+    }
+
+    @Test("The panel says which ticket was read, and when none could be")
+    func words() {
+        #expect(FullReviewWords.tickets(["octo/server#318"]) == "octo/server#318")
+        #expect(FullReviewWords.tickets([]) == "No ticket linked \u{2014} requirements not checked")
+        #expect(FullReviewWords.tickets([], unread: ["octo/server#9"])
+            == "could not read octo/server#9 \u{2014} requirements not checked")
+        #expect(FullReviewWords.tickets(["octo/server#318"], unread: ["octo/server#9"])
+            == "octo/server#318; could not read octo/server#9")
+    }
+}

@@ -3,6 +3,11 @@
 What changed in each released version. The app shows this file itself, under
 *GitHub Monitor → What's New*.
 
+## Unreleased
+
+- **Full review checks the ticket** — it reads the issue the pull request
+  resolves and reports requirements the change misses.
+
 ## 2.18.0
 
 - **Full review writes in your voice** — *Analyse* in Settings learns your
