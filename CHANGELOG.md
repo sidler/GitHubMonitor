@@ -3,14 +3,14 @@
 What changed in each released version. The app shows this file itself, under
 *GitHub Monitor → What's New*.
 
-## Unreleased
+## 2.19.0
 
 - **Search the whole diff** — ⌘F finds text in every file and its comments;
   the file filter moves to ⌥⌘F.
 - **Full review checks the ticket** — it reads the issue the pull request
   resolves and reports requirements the change misses.
-- **Browse the whole checkout** — the folder button over a review's tree lists
-  every file of the commit; read any of them and search them all with ⌘F.
+- **Browse the whole checkout** — every file of the pull request's commit in
+  the tree, to read and to search with ⌘F.
 - **A clearer file tree** — an icon per file type, folder icons, and guide
   lines down each level.
 
