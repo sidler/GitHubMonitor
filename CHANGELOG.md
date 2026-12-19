@@ -11,6 +11,8 @@ What changed in each released version. The app shows this file itself, under
   resolves and reports requirements the change misses.
 - **Browse the whole checkout** — the folder button over a review's tree lists
   every file of the commit; read any of them and search them all with ⌘F.
+- **A clearer file tree** — an icon per file type, folder icons, and guide
+  lines down each level.
 
 ## 2.18.0
 

@@ -1963,13 +1963,12 @@ struct FileTreeRows: View {
 
     /// How far one level is set in.
     ///
-    /// Four points. Measured at ten, six levels of a PHP module spent
-    /// sixty of the list's two hundred and sixty on indentation alone; at
-    /// four it is twenty-four. A level still reads as a level -- the
-    /// triangle and the grey of a folder's name say more about the
-    /// hierarchy than the distance does, and in this list the distance was
-    /// being paid for out of the file names.
-    private static let step: CGFloat = 4
+    /// Eight points. Measured at ten, six levels of a PHP module spent
+    /// sixty of the list's two hundred and sixty on indentation alone. At
+    /// four the levels ran together once the tree held the whole
+    /// checkout; eight is the least that leaves room between the guides
+    /// for each level to be told from the next.
+    private static let step: CGFloat = 8
     /// Room for the triangle, so a file sits under its folder's name
     /// rather than under its triangle.
     private static let twistWidth: CGFloat = 12
@@ -1981,6 +1980,15 @@ struct FileTreeRows: View {
     private static let listInset: CGFloat = 10
 
     private func indent(_ depth: Int) -> CGFloat { CGFloat(depth) * Self.step }
+
+    /// Lines down from each folder above this row. Taller than the row by
+    /// the gap the list leaves between rows, so they join up.
+    private func guides(_ depth: Int) -> some View {
+        // Offset: the row's spacing before the triangle, and half the glyph.
+        IndentGuides(depth: depth, step: Self.step, offset: 9)
+            .padding(.leading, 4)
+            .padding(.vertical, -4)
+    }
 
     /// A file of the commit the pull request did not touch: drawn grey,
     /// so the changes still stand out among twenty thousand.
@@ -1996,6 +2004,12 @@ struct FileTreeRows: View {
             if file.isConversation {
                 Image(systemName: "bubble.left.and.bubble.right")
                     .foregroundStyle(.secondary)
+            } else {
+                let icon = FileIcon.of(file.path)
+                Image(systemName: icon.symbol)
+                    .foregroundStyle(isUnchanged(file) ? AnyShapeStyle(.tertiary) : AnyShapeStyle(icon.color))
+                    .frame(width: 14)
+                    .accessibilityHidden(true)
             }
             // Only where it says something. Nearly every file in a review
             // is modified, so a pencil beside all of them is a column of
@@ -2055,6 +2069,7 @@ struct FileTreeRows: View {
         .font(.caption)
         .padding(.vertical, 2)
         .padding(.horizontal, 4)
+        .background(alignment: .leading) { guides(depth) }
         .padding(.leading, -Self.listInset)
         // Drawn here rather than left to the list, which would not draw it
         // at all for a flat row of mixed kinds.
@@ -2114,6 +2129,10 @@ struct FileTreeRows: View {
                 .font(.caption2)
                 .foregroundStyle(.tertiary)
                 .frame(width: Self.twistWidth, alignment: .leading)
+            Image(systemName: open.isOpen(folder.path) ? "folder.fill" : "folder")
+                .foregroundStyle(Color.accentColor)
+                .frame(width: 14)
+                .accessibilityHidden(true)
             Text(folder.name)
                 .lineLimit(1)
                 .truncationMode(.head)
@@ -2131,6 +2150,11 @@ struct FileTreeRows: View {
         }
         .font(.caption.weight(.medium))
         .foregroundStyle(.secondary)
+        // The same inset as a file's row, so the guides under a folder's
+        // triangle and beside its files are one line.
+        .padding(.vertical, 2)
+        .padding(.horizontal, 4)
+        .background(alignment: .leading) { guides(depth) }
         .padding(.leading, -Self.listInset)
         .help(folder.path)
         // The whole row, not just the triangle: a folder's name is the

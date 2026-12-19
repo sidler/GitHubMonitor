@@ -606,3 +606,25 @@ struct FullReviewTicketTests {
             == "octo/server#318; could not read octo/server#9")
     }
 }
+
+@Suite("Drawing a file in the tree by its kind")
+struct FileIconTests {
+    @Test("Tests, prose, pictures and configuration are told apart before the language")
+    func kinds() {
+        #expect(FileIcon.of("tests/Session/SessionHandlerTest.php").symbol == "testtube.2")
+        #expect(FileIcon.of("web/app.spec.ts").symbol == "testtube.2")
+        #expect(FileIcon.of("README.md").symbol == "doc.richtext")
+        #expect(FileIcon.of("img/logo.svg").symbol == "photo")
+        #expect(FileIcon.of("composer.lock").symbol == "lock")
+        #expect(FileIcon.of("composer.json").symbol == "shippingbox")
+    }
+
+    @Test("Code is one shape in a colour per language; the unknown is a plain page")
+    func languages() {
+        #expect(FileIcon.of("src/A.php") == FileIcon(symbol: FileIcon.code, color: .indigo))
+        #expect(FileIcon.of("src/a.ts").color == .blue)
+        #expect(FileIcon.of("config/app.yml").symbol == "gearshape")
+        #expect(FileIcon.of("data/latest.json").symbol == "curlybraces")
+        #expect(FileIcon.of("LICENSE").symbol == "doc")
+    }
+}
