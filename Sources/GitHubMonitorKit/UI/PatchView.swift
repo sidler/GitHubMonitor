@@ -739,9 +739,11 @@ struct DiffOverlay: View {
                         key: "\(narrowing.text)\u{1}\(find.query ?? "")\u{1}\(find.hits.count)\u{1}\(browser.files.count)"
                     ) { treeFiles }
                     : FileTree.build(treeFiles),
-                // While searching, every folder with a match open, as in
-                // the diff: a count on a shut folder is a count to dig for.
-                open: browsing && find.query == nil ? browser.open : open,
+                // While searching or filtering, every folder with a match
+                // open, as in the diff: a count on a shut folder is a count
+                // to dig for.
+                open: browsing && find.query == nil && TextFilter.query(narrowing.text) == nil
+                    ? browser.open : open,
                 viewed: viewed?.states ?? [:],
                 comments: ReviewThreadPlacement.openCounts(conversations),
                 drafts: draft?.countsByPath ?? [:],
