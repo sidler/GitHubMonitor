@@ -105,8 +105,10 @@ struct ContrastTests {
         for state: LinkedSummary.State in [.open, .draft, .merged, .closed, .notPlanned] {
             result.append(("link.\(state)", state.tint))
         }
-        for kind in CodeToken.Kind.allCases {
-            result.append(("code.\(kind.rawValue)", kind.tint))
+        for scheme in SyntaxScheme.allCases {
+            for kind in CodeToken.Kind.allCases {
+                result.append(("code.\(scheme.rawValue).\(kind.rawValue)", kind.tint(in: scheme)))
+            }
         }
         for type in IssueTypeColor.allCases {
             result.append(("type.\(type.rawValue)", type.tint))
@@ -239,5 +241,30 @@ struct ContrastTests {
             )
         }
         return min(abs(first - second), 1 - abs(first - second))
+    }
+}
+
+@Suite("Choosing the colours code is painted in")
+@MainActor
+struct SyntaxSchemeTests {
+    @Test("The choice is kept, reaches the painter, and an unknown one falls back")
+    func keepsTheChoice() {
+        let store = UserDefaults(suiteName: "syntax-\(UUID().uuidString)")!
+        let settings = Settings(store: store)
+        #expect(settings.syntaxScheme == .standard)
+        settings.syntaxScheme = .github
+        #expect(SyntaxSchemeChoice.shared.scheme == .github)
+        #expect(Settings(store: store).syntaxScheme == .github)
+        store.set("solarized", forKey: "syntaxScheme")
+        #expect(Settings(store: store).syntaxScheme == .standard)
+        SyntaxSchemeChoice.shared.scheme = .standard
+    }
+
+    @Test("A line painted in another scheme is painted again, not taken from the cache")
+    func paintsPerScheme() {
+        let code = CodeText(source: "return \"x\"", language: .swift)
+        let standard = PaintedCode.shared.text(for: code, in: .standard)
+        let calm = PaintedCode.shared.text(for: code, in: .calm)
+        #expect(standard != calm)
     }
 }

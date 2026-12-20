@@ -115,6 +115,14 @@ public final class Settings {
         didSet { store.set(diffLayout.rawValue, forKey: Key.diffLayout) }
     }
 
+    /// The colours code is painted in.
+    public var syntaxScheme: SyntaxScheme {
+        didSet {
+            store.set(syntaxScheme.rawValue, forKey: Key.syntaxScheme)
+            SyntaxSchemeChoice.shared.scheme = syntaxScheme
+        }
+    }
+
     /// Whether the diff is read as one scroll or a file at a time.
     public var diffPaging: DiffPaging {
         didSet { store.set(diffPaging.rawValue, forKey: Key.diffPaging) }
@@ -445,6 +453,9 @@ public final class Settings {
         // what the app has always shown.
         diffLayout = DiffLayout(rawValue: store.string(forKey: Key.diffLayout) ?? "") ?? .unified
         diffPaging = DiffPaging(rawValue: store.string(forKey: Key.diffPaging) ?? "") ?? .scroll
+        let scheme = SyntaxScheme(rawValue: store.string(forKey: Key.syntaxScheme) ?? "") ?? .standard
+        syntaxScheme = scheme
+        SyntaxSchemeChoice.shared.scheme = scheme
         linkedPanelWidth = Self.clampedPanelWidth(
             store.object(forKey: Key.linkedPanelWidth) as? Double
                 ?? Self.defaultLinkedPanelWidth
@@ -603,6 +614,7 @@ public final class Settings {
         static let showsDiffLineNumbers = "showsDiffLineNumbers"
         static let showsDiffInspector = "showsDiffInspector"
         static let diffLayout = "diffLayout"
+        static let syntaxScheme = "syntaxScheme"
         static let diffPaging = "diffPaging"
         static let diffSidebarWidth = "diffSidebarWidth"
         static let diffInspectorWidth = "diffInspectorWidth"

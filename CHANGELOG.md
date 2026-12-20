@@ -3,6 +3,11 @@
 What changed in each released version. The app shows this file itself, under
 *GitHub Monitor → What's New*.
 
+## Unreleased
+
+- **Syntax colours to choose** — Standard, GitHub, Xcode or Calm, under
+  Settings → Diff.
+
 ## 2.19.0
 
 - **Search the whole diff** — ⌘F finds text in every file and its comments;

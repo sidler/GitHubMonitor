@@ -27,7 +27,8 @@ struct CodeText: View {
     var current: ChangedRange?
 
     var body: some View {
-        Text(PaintedCode.shared.text(for: self))
+        // Read here, in the body, so a change of scheme repaints the line.
+        Text(PaintedCode.shared.text(for: self, in: SyntaxSchemeChoice.shared.scheme))
             .font(font)
             .textSelection(.enabled)
             // Wrapped rather than scrolled sideways. A line too long for
@@ -38,14 +39,14 @@ struct CodeText: View {
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    fileprivate var attributed: AttributedString {
+    fileprivate func attributed(in scheme: SyntaxScheme) -> AttributedString {
         var result = AttributedString()
         let painted = SyntaxHighlighter.tokens(
             source, language: language, insideComment: insideComment
         )
         for token in painted {
             var piece = AttributedString(token.text)
-            piece.foregroundColor = token.kind.tint
+            piece.foregroundColor = token.kind.tint(in: scheme)
             result += piece
         }
         return marked(result)
@@ -111,7 +112,58 @@ extension CodeToken.Kind {
     /// pane this narrow the point is to let the eye skip them -- but a
     /// grey that is still readable, since skipping is the reader's choice
     /// and not the pane's.
-    var tint: Color {
+    func tint(in scheme: SyntaxScheme) -> Color {
+        switch scheme {
+        case .standard: standard
+        case .github: github
+        case .xcode: xcode
+        case .calm: calm
+        }
+    }
+
+    /// Close to GitHub's light and dark default, each colour walked along
+    /// its own brightness until it clears four and a half to one on every
+    /// ground `ContrastTests` measures. Types and variables share orange
+    /// there, as they do on GitHub.
+    private var github: Color {
+        switch self {
+        case .plain: Color(nsColor: .labelColor)
+        case .comment: Ink.pair(light: 0x59_60_68, dark: 0xA4_AB_B3)
+        case .string: Ink.pair(light: 0x0A_30_69, dark: 0xA5_D6_FF)
+        case .number: Ink.pair(light: 0x05_50_AE, dark: 0x79_C0_FF)
+        case .keyword: Ink.pair(light: 0xB7_1E_29, dark: 0xFF_87_7E)
+        case .type, .variable: Ink.pair(light: 0x95_38_00, dark: 0xFF_A6_57)
+        case .tag: Ink.pair(light: 0x11_63_29, dark: 0x7E_E7_87)
+        case .function: Ink.pair(light: 0x70_45_BF, dark: 0xD2_A8_FF)
+        }
+    }
+
+    /// Close to Xcode's Default (Light) and Default (Dark), walked the same way.
+    private var xcode: Color {
+        switch self {
+        case .plain: Color(nsColor: .labelColor)
+        case .comment: Ink.pair(light: 0x52_60_6B, dark: 0xA2_AA_B2)
+        case .string: Ink.pair(light: 0xB8_18_15, dark: 0xFD_87_7C)
+        case .number: Ink.pair(light: 0x1C_00_CF, dark: 0xD0_BF_69)
+        case .keyword, .tag: Ink.pair(light: 0x9B_23_93, dark: 0xFD_82_B7)
+        case .type: Ink.pair(light: 0x0B_4F_79, dark: 0x5D_D8_FF)
+        case .function: Ink.pair(light: 0x2F_67_6D, dark: 0x67_B7_A4)
+        case .variable: Ink.pair(light: 0x0E_62_97, dark: 0x65_B3_CC)
+        }
+    }
+
+    /// Three marks and the rest as text, for a diff where the change is
+    /// the thing to read and the code's grammar is not.
+    private var calm: Color {
+        switch self {
+        case .comment: Ink.gray
+        case .string: Ink.green
+        case .keyword, .tag: Ink.blue
+        case .plain, .number, .type, .variable, .function: Color(nsColor: .labelColor)
+        }
+    }
+
+    private var standard: Color {
         switch self {
         case .plain: Color(nsColor: .labelColor)
         // Grey, but a grey that can be read: the system's secondary label
@@ -165,6 +217,7 @@ final class PaintedCode {
         let tint: Color
         let found: [ChangedRange]
         let current: ChangedRange?
+        let scheme: SyntaxScheme
     }
 
     /// How many lines are held before the generation rolls.
@@ -193,12 +246,12 @@ final class PaintedCode {
     private var fresh: [Key: AttributedString] = [:]
     private var stale: [Key: AttributedString] = [:]
 
-    func text(for code: CodeText) -> AttributedString {
+    func text(for code: CodeText, in scheme: SyntaxScheme = .standard) -> AttributedString {
         let key = Key(
             source: code.source, language: code.language,
             insideComment: code.insideComment,
             emphasis: code.emphasis, tint: code.emphasisTint,
-            found: code.found, current: code.current
+            found: code.found, current: code.current, scheme: scheme
         )
         if let known = fresh[key] { return known }
         if let known = stale[key] {
@@ -206,7 +259,7 @@ final class PaintedCode {
             return known
         }
 
-        let painted = code.attributed
+        let painted = code.attributed(in: scheme)
         if fresh.count >= limit {
             stale = fresh
             fresh = [:]

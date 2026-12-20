@@ -69,7 +69,7 @@ public enum Ink {
     /// A dynamic `NSColor` rather than two static ones: the app follows a
     /// change of theme without being told, and a view asking for a tint
     /// does not build a new object each time.
-    private static func pair(light: Int, dark: Int) -> Color {
+    static func pair(light: Int, dark: Int) -> Color {
         Color(nsColor: NSColor(name: nil) { appearance in
             value(appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light)
         })

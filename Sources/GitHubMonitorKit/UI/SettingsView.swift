@@ -416,15 +416,24 @@ private struct GeneralSettingsView: View {
                     }
                 }
 
+                Picker("Syntax colours", selection: $settings.syntaxScheme) {
+                    ForEach(SyntaxScheme.allCases, id: \.self) { option in
+                        Text(option.label).tag(option)
+                    }
+                }
+
                 Toggle("Show line numbers", isOn: $settings.showsDiffLineNumbers)
                     .toggleStyle(.switch)
 
-                // Shown at the size being chosen, because "13 pt" answers a
-                // different question than the one being asked.
-                Text(verbatim: "@@ -1,4 +1,4 @@  func send(_ message: Message) throws {")
-                    .font(.system(size: settings.diffFontSize).monospaced())
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                // Shown at the size and in the colours being chosen,
+                // because "13 pt" answers a different question than the
+                // one being asked.
+                CodeText(
+                    source: "func send(_ m: Message) throws -> Int { return 42 } // \"sent\"",
+                    language: .swift,
+                    font: .system(size: settings.diffFontSize).monospaced()
+                )
+                .lineLimit(1)
 
                 Text("The patch only. File names and the tree beside them keep their size, and \u{2318}+ and \u{2318}\u{2212} change this while a diff is open. The numbers are the line's place in both files \u{2014} before the change, then after. Side by side puts the old file beside the new one, and can also be switched from the diff's own header.")
                     .font(.caption)
