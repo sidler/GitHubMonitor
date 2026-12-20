@@ -692,26 +692,28 @@ struct DiffOverlay: View {
         // moved the diff. The mark and the click are drawn and handled
         // here instead, where they can be seen to work.
         VStack(spacing: 0) {
+        if checkout != nil {
+            // Tabs rather than a toggle: which tree is showing is the first
+            // thing to know about the sidebar, and an icon did not say it.
+            Picker("Tree", selection: Binding(
+                get: { browser.showsAll },
+                set: { all in
+                    browser.showsAll = all
+                    if !all { browser.viewing = nil }
+                }
+            )) {
+                Text("Changed").tag(false)
+                Text("All files").tag(true)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .padding(.horizontal, 8)
+            .padding(.top, 6)
+        }
         HStack(spacing: 6) {
             FilterField(
                 prompt: "Filter files", text: $narrowing.text, shortcut: [.command, .option]
             )
-            if checkout != nil {
-                Button {
-                    browser.showsAll.toggle()
-                    if !browser.showsAll { browser.viewing = nil }
-                } label: {
-                    Image(systemName: browser.showsAll ? "folder.fill" : "folder")
-                        .foregroundStyle(browser.showsAll ? Ink.blue : Ink.secondary)
-                        .frame(width: 20, height: 20)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .pointerStyle(.link)
-                .help(browser.showsAll ? "Show only the changed files" : "Show every file of the pull request's commit")
-                .accessibilityLabel("Show every file")
-                .accessibilityValue(browser.showsAll ? "On" : "Off")
-            }
             if !wholeTree {
             Button { hidesViewed.isOn.toggle() } label: {
                 Image(systemName: hidesViewed.isOn ? "eye.slash.fill" : "eye.slash")
