@@ -192,12 +192,14 @@ struct DiffFindBar: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
         .onChange(of: find.focusRequest, initial: true) {
-            focused = true
             // The words already there are selected, so typing replaces
             // them -- which is what Command-F does in every find field.
             // A field that already had the cursor keeps its caret where
-            // it was unless told.
+            // it was unless told. Focus waits a turn too: set while the
+            // bar is still appearing, it is dropped and the caret never
+            // arrives.
             DispatchQueue.main.async {
+                focused = true
                 NSApp.sendAction(#selector(NSText.selectAll(_:)), to: nil, from: nil)
             }
         }
