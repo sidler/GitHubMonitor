@@ -3,6 +3,11 @@
 What changed in each released version. The app shows this file itself, under
 *GitHub Monitor → What's New*.
 
+## 2.19.2
+
+- **⌘F searches the selection** — words selected in the diff become the
+  search.
+
 ## 2.19.1
 
 - **Syntax colours to choose** — Standard, GitHub, Xcode or Calm, under
