@@ -373,4 +373,24 @@ struct SyntaxNameTests {
         #expect(!language.keywords.isEmpty)
         #expect(!language.types.isEmpty)
     }
+
+    @Test("Class names are types by their case, and a constructor names one too")
+    func typesByCase() {
+        let line = "final class Handler implements HandlerInterface { public function f(?Model $m): Result { return new DateTimeImmutable(); } }"
+        #expect(text(line, .php, of: .type) == ["Handler", "HandlerInterface", "Model", "Result", "DateTimeImmutable"])
+        // A call keeps its colour; Go's capitals mark what is exported, not types.
+        #expect(text("$x->Run()", .php, of: .function) == ["Run"])
+        #expect(text("var s Server", .go, of: .type).isEmpty)
+    }
+
+    @Test("Constants take the colour of a value; single capitals and SQL's keywords do not")
+    func constantsByCase() {
+        #expect(text("self::TABLE . __CLASS__ . MAX_SIZE_2 . I", .php, of: .number) == ["TABLE", "__CLASS__", "MAX_SIZE_2"])
+        #expect(text("SELECT ID FROM T", .sql, of: .number).isEmpty)
+    }
+
+    @Test("A keyword spelt with capitals is found as it is spelt")
+    func mixedCaseKeywords() {
+        #expect(text("x = NaN ?? Infinity", .javascript, of: .keyword) == ["NaN", "Infinity"])
+    }
 }

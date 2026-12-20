@@ -7,6 +7,8 @@ What changed in each released version. The app shows this file itself, under
 
 - **Syntax colours to choose** — Standard, GitHub, Xcode or Calm, under
   Settings → Diff.
+- **More of the code in colour** — class names and constants are told apart
+  from the rest.
 
 ## 2.19.0
 

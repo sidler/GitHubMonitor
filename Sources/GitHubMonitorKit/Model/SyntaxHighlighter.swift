@@ -177,6 +177,20 @@ public enum CodeLanguage: String, Hashable, Sendable, CaseIterable {
         }
     }
 
+    /// Whether a name's case says what it is: `UserService` a type, and
+    /// `MAX_SIZE` or `__CLASS__` a constant. Only where that is the
+    /// language's own convention -- in Go a capital marks anything
+    /// exported, and in SQL the keywords are written in capitals.
+    var namesByCase: Bool {
+        switch self {
+        case .php, .javascript, .typescript, .java, .csharp, .kotlin, .swift, .rust,
+             .cpp, .python, .ruby:
+            true
+        case .go, .sql, .shell, .css, .json, .yaml, .xml, .html, .twig:
+            false
+        }
+    }
+
     /// Whether a quoted string followed by `:` is the name of a field.
     var quotesFieldNames: Bool {
         switch self {
@@ -510,6 +524,9 @@ public enum SyntaxHighlighter {
         // character.
         let types = language.types
         let keywords = language.keywords
+        let byCase = language.namesByCase
+        // The last word read, so `new Foo(` names a type rather than a call.
+        var previous: Substring = ""
 
         var tokens: [CodeToken] = []
         var plain = ""
@@ -599,8 +616,17 @@ public enum SyntaxHighlighter {
                 let after = rest.dropFirst(word.count)
                 if types.contains(String(word)) {
                     emit(String(word), .type)
-                } else if keywords.contains(word.lowercased()) {
+                } else if keywords.contains(String(word)) || keywords.contains(word.lowercased()) {
+                    // As written as well as lowered: `NaN` and `Infinity`
+                    // are in the list as they are spelt.
                     emit(String(word), .keyword)
+                } else if byCase, Self.isConstant(word) {
+                    // A constant takes the colour of a number, as on GitHub:
+                    // both are a value fixed where it is written.
+                    emit(String(word), .number)
+                } else if byCase, Self.isTypeName(word),
+                    after.first != "(" || previous.lowercased() == "new" {
+                    emit(String(word), .type)
                 } else if language.namesAttributes, after.first == "=" {
                     // In markup a name before `=` is an attribute. Only in
                     // markup: elsewhere it is an assignment, and painting
@@ -611,6 +637,7 @@ public enum SyntaxHighlighter {
                 } else {
                     plain += word
                 }
+                previous = word
                 index = source.index(index, offsetBy: word.count)
                 continue
             }
@@ -718,6 +745,19 @@ public enum SyntaxHighlighter {
         let name = rest[index...].prefix { $0.isLetter || $0.isNumber || $0 == "_" || $0 == "-" || $0 == ":" }
         guard !name.isEmpty else { return nil }
         return rest[rest.startIndex..<name.endIndex]
+    }
+
+    /// `MAX_SIZE`, `TABLE`, `__CLASS__`: capitals, digits and underscores,
+    /// two letters at least, so `I` and `A` are left alone.
+    static func isConstant(_ word: Substring) -> Bool {
+        word.filter(\.isLetter).count >= 2
+            && word.allSatisfy { $0.isUppercase || $0.isNumber || $0 == "_" }
+    }
+
+    /// `UserService`: a capital and then at least one small letter.
+    static func isTypeName(_ word: Substring) -> Bool {
+        guard let first = word.first, first.isUppercase else { return false }
+        return word.contains(where: \.isLowercase) && word.allSatisfy(isNameCharacter)
     }
 
     private static func isWordStart(_ character: Character) -> Bool {
