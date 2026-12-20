@@ -5,6 +5,19 @@ import Testing
 @Suite("Searching a diff")
 @MainActor
 struct DiffSearchTests {
+    @Test func selectionBecomesTheSearch() {
+        let find = DiffFind()
+        find.text = "old"
+        find.open(seed: "fullName")
+        #expect(find.text == "fullName")
+        find.open(seed: "two\nlines")
+        #expect(find.text == "fullName")
+        find.open(seed: "  ")
+        #expect(find.text == "fullName")
+        find.open()
+        #expect(find.text == "fullName")
+    }
+
     private let patch = """
     @@ -1,3 +1,3 @@ class User
      let user = load()

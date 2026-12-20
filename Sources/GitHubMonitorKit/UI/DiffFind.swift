@@ -85,9 +85,40 @@ final class DiffFind: ObservableObject {
 
     var marks: DiffFindMarks? { query.map { DiffFindMarks(query: $0, current: current) } }
 
-    func open() {
+    /// Opens the bar; words selected when Command-F was pressed become
+    /// the search, as in every Mac editor. Only a selection within one
+    /// line: a search never matches across lines.
+    func open(seed: String? = nil) {
+        if let seed, !seed.contains(where: \.isNewline), TextFilter.query(seed) != nil {
+            text = seed
+        }
         isOpen = true
         focusRequest += 1
+    }
+
+    /// The text selected in the key window, if any.
+    ///
+    /// By copying it: selectable text in SwiftUI is no `NSTextView` to
+    /// read and offers its selection to nothing but Copy. What was on the
+    /// clipboard is put back straight after.
+    /// shortcut: a clipboard manager sees the selection pass through, upgrade if one complains.
+    static func selection() -> String? {
+        let board = NSPasteboard.general
+        let before = board.changeCount
+        let saved = (board.pasteboardItems ?? []).map { item in
+            let copy = NSPasteboardItem()
+            for type in item.types {
+                if let data = item.data(forType: type) { copy.setData(data, forType: type) }
+            }
+            return copy
+        }
+        guard NSApp.sendAction(#selector(NSText.copy(_:)), to: nil, from: nil),
+              board.changeCount != before
+        else { return nil }
+        let selected = board.string(forType: .string)
+        board.clearContents()
+        board.writeObjects(saved)
+        return selected
     }
 
     /// Takes the marks away and folds back what was opened. The words

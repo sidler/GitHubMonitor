@@ -217,7 +217,7 @@ struct DiffOverlay: View {
     /// window in front, and several reviews may be open.
     private var findKeys: some View {
         Group {
-            Button("Find") { find.open() }
+            Button("Find") { find.open(seed: DiffFind.selection()) }
                 .keyboardShortcut("f", modifiers: .command)
             Button("Find Next") { find.step(1) }
                 .keyboardShortcut("g", modifiers: .command)
