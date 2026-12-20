@@ -3,7 +3,7 @@
 What changed in each released version. The app shows this file itself, under
 *GitHub Monitor → What's New*.
 
-## Unreleased
+## 2.19.1
 
 - **Syntax colours to choose** — Standard, GitHub, Xcode or Calm, under
   Settings → Diff.
