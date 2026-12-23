@@ -60,7 +60,7 @@ struct ReviewThreadView: View {
     /// hangs off is drawn at the same distance from the edge, so the two
     /// stand on one vertical line instead of nearly on one.
     static let inset: CGFloat = 8
-    static let radius: CGFloat = 16
+    static let radius: CGFloat = 12
     /// What the card leaves between its own edge and what is in it.
     /// Concentric: the inner radius of anything drawn inside works out as
     /// the outer radius less this, which is what keeps a rounded block
@@ -68,8 +68,8 @@ struct ReviewThreadView: View {
     static let lining: CGFloat = 10
     /// The radius anything drawn inside a card takes, so its curve is
     /// the card's own curve seen from the inside. Concentric by
-    /// arithmetic rather than by a number somebody liked: six points,
-    /// because sixteen less the ten the card lines itself with is six.
+    /// arithmetic rather than by a number somebody liked: two points,
+    /// because twelve less the ten the card lines itself with is two.
     static var innerRadius: CGFloat { radius - lining }
 
     /// The card shape, and the shape of anything sitting inside one.
