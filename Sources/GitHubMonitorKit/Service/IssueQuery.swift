@@ -284,7 +284,9 @@ public enum IssueParser {
             avatarURL: (author?["avatarUrl"] as? String).flatMap(URL.init(string:)),
             createdAt: GitHubDate.date(from: node["createdAt"] as? String),
             body: node["body"] as? String ?? "",
-            editing: isOwn ? kind : nil
+            editing: isOwn ? kind : nil,
+            reactions: ReactionQuery.reactions(from: node),
+            canReact: node["viewerCanReact"] as? Bool ?? false
         )
     }
 

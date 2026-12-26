@@ -83,6 +83,9 @@ struct DiffOverlay: View {
     var allFiles: [ChangedFile]?
     /// The choice of narrowing it. Nil where there is nothing to choose.
     var since: SinceReview?
+    /// What is known around the diff: its commits, its checks, its owners.
+    /// Nil leaves it to the patches.
+    var around: DiffSurroundings?
     /// What changing one's own sent comments needs. Nil leaves them to read.
     var conversationWriting: ConversationWriting?
     /// What the detail pane shows, for the strip down the right-hand
@@ -126,6 +129,13 @@ struct DiffOverlay: View {
     @StateObject private var find = DiffFind()
     @StateObject private var browser = RepositoryBrowser()
     @StateObject private var stop = DiffStop()
+    @StateObject private var trail = DiffTrail()
+    @StateObject private var pointer = DiffPointer()
+    @StateObject private var panel = DiffPanel()
+    @StateObject private var quick = QuickOpenModel()
+    @StateObject private var moves = MovedFinder()
+    /// Files a tool wrote that somebody has opened all the same.
+    @StateObject private var unfolded = WholeFiles()
 
     var body: some View {
         // The whole of whatever holds this, edge to edge. It used to be a
@@ -143,7 +153,10 @@ struct DiffOverlay: View {
             if place.path == nil { place.go(to: startingPath) }
             sidebar.width = Settings.clampedSidebarWidth(startingSidebarWidth)
             inspectorEdge.width = Settings.clampedInspectorWidth(startingInspectorWidth)
+            pointer.listen { name, from in look(up: name, from: from) }
         }
+        .onDisappear { pointer.stopListening() }
+        .task(id: files) { await moves.find(in: files) }
         .onReceive(NotificationCenter.default.publisher(for: .diffStepFile)) { note in
             // Only if it was addressed here. Several reviews may be open,
             // and they all listen on the same name.
@@ -162,7 +175,7 @@ struct DiffOverlay: View {
             else { return }
             follow(jump)
         }
-        .onChange(of: since?.changes?.files == nil) {
+        .onChange(of: isNarrowed) {
             // Narrowed or widened: the file being read stays, where it is
             // still there to be read.
             guard !listedFiles.contains(where: { $0.path == place.path }) else { return }
@@ -209,6 +222,7 @@ struct DiffOverlay: View {
                 jump == .nextConversation ? 1 : -1, from: stop.last, at: place.path,
                 in: DiffSearch.conversations(in: searchFiles), files: files
             ) else { return NSSound.beep() }
+            trail.leave(here)
             stop.go(to: next)
         case .nextUnviewed, .viewedAndNext:
             guard let viewed else { return NSSound.beep() }
@@ -218,12 +232,204 @@ struct DiffOverlay: View {
             {
                 viewed.toggle(path)
             }
+            // What a tool wrote is not something left to read.
             guard let next = DiffJumps.unviewed(
-                after: path, in: files, isViewed: { viewed.state($0) == .viewed }
+                after: path, in: files.filter { $0.path == path || !isGenerated($0.path) },
+                isViewed: { viewed.state($0) == .viewed }
             ) else { return NSSound.beep() }
+            trail.leave(here)
             browser.viewing = nil
             go(to: next)
+        case .nextChange, .previousChange:
+            stepChange(jump == .nextChange ? 1 : -1)
+        case .back:
+            if !trail.back(from: here) { NSSound.beep() }
+        case .forward:
+            if !trail.forward(from: here) { NSSound.beep() }
+        case .quickOpen:
+            quick.open()
+            if let checkout { Task { await browser.look(checkout, diff: allFiles ?? files) } }
+        case .definition:
+            guard let name = DiffFind.selection().flatMap(SymbolLookup.name(from:)) ?? pointer.name,
+                let here
+            else { return NSSound.beep() }
+            look(up: name, from: here)
+        case .lastChange:
+            guard let here, here.line != nil else { return NSSound.beep() }
+            askLastChange(of: here)
+        case .openInEditor:
+            guard let here else { return NSSound.beep() }
+            edit(here)
         }
+    }
+
+    // MARK: - Getting about
+
+    /// Where the reader is, as closely as is known.
+    private var here: DiffLanding? {
+        if browsing, let path = browser.viewing {
+            let line = pointer.landing.flatMap { $0.path == path && $0.isWholeFile ? $0.line : nil }
+            return DiffLanding(path: path, line: line, isWholeFile: true)
+        }
+        if let landing = pointer.landing, !landing.isWholeFile,
+            pointer.isCurrent || landing.path == place.path
+        {
+            return landing
+        }
+        return place.path.map { DiffLanding(path: $0) }
+    }
+
+    /// To the next run of changed lines. A step like scrolling is one, so
+    /// it leaves nothing to go back to.
+    private func stepChange(_ step: Int) {
+        guard browser.viewing == nil,
+            let next = DiffJumps.change(
+                step, from: here, at: place.path, in: files.filter { !isFolded($0) || $0.path == here?.path }
+            )
+        else { return NSSound.beep() }
+        trail.send(to: next)
+    }
+
+    /// Goes where the trail points: a place in the diff, or in a file of
+    /// the commit where the diff does not have it.
+    private func arrive(at landing: DiffLanding, with reader: ScrollViewProxy) {
+        let isChanged = (allFiles ?? files).contains { $0.path == landing.path }
+            || landing.path == ChangedFile.conversationPath
+            || files.contains { $0.path == landing.path }
+        guard isChanged, !landing.isWholeFile else {
+            guard checkout != nil, browser.status == .ready else { return NSSound.beep() }
+            browser.showsAll = true
+            open(whole: landing.path, at: landing.line, with: reader)
+            return
+        }
+        // Back from a file of the checkout: the diff has to be built again
+        // before anything in it can be found.
+        let returning = browser.viewing != nil
+        browser.viewing = nil
+        guard let line = landing.line, files.contains(where: { $0.path == landing.path }) else {
+            arrive(at: landing.path)
+            return
+        }
+        land(
+            on: DiffHit(
+                path: landing.path, place: .line(line), range: ChangedRange(location: 0, length: 0),
+                anchor: line
+            ),
+            with: reader, arriving: returning
+        )
+    }
+
+    private func isGenerated(_ path: String) -> Bool { around?.isGenerated(path) ?? false }
+
+    /// Whether a file a tool wrote is folded away. One that somebody said
+    /// something about is not: that is what there is to read in it.
+    private func isTucked(_ file: ChangedFile) -> Bool {
+        isGenerated(file.path) && !unfolded.holds(file.path) && !find.revealed.contains(file.path)
+            && drafts(in: file.path).isEmpty && !threads.contains { $0.path == file.path }
+    }
+
+    private func isFolded(_ file: ChangedFile) -> Bool {
+        isTucked(file)
+            || viewed?.state(file.path).isFolded == true && !find.revealed.contains(file.path)
+    }
+
+    // MARK: - Asking about a line
+
+    /// Looks a name up in every file of the commit, and goes to where it is
+    /// declared if there is only one such place.
+    private func look(up name: String, from: DiffLanding) {
+        guard let checkout else { return NSSound.beep() }
+        panel.content = .symbol(.init(name: name, from: from))
+        Task {
+            var symbol = DiffPanel.Symbol(name: name, from: from)
+            do {
+                let answer = try await browser.mentions(
+                    of: name, from: from.path, checkout, diff: allFiles ?? files
+                )
+                symbol.status = answer.map { .found($0) } ?? .needsFiles
+                // Asked for something else in the meantime.
+                guard case .symbol(let asked) = panel.content, asked.name == name, asked.from == from
+                else { return }
+                panel.content = .symbol(symbol)
+                if let only = answer?.definitions.first, answer?.definitions.count == 1,
+                    !(only.path == from.path && from.line == DiffSpot(side: .new, number: only.line))
+                {
+                    visit(only)
+                }
+            } catch {
+                symbol.status = .failed(error.localizedDescription)
+                panel.content = .symbol(symbol)
+            }
+        }
+    }
+
+    /// Goes to a line of the commit: in the diff where the diff has it.
+    private func visit(_ mention: SymbolLookup.Mention) {
+        let spot = DiffSpot(side: .new, number: mention.line)
+        // An older commit's lines are numbered otherwise.
+        let isInDiff = around?.isPast != true
+            && files.first { $0.path == mention.path }?.patch.map {
+                DiffCache.shared.numbers(of: $0).contains { $0.new == mention.line }
+            } ?? false
+        trail.go(
+            to: DiffLanding(path: mention.path, line: spot, isWholeFile: !isInDiff), from: here
+        )
+    }
+
+    /// Who wrote a line before this pull request came along.
+    private func askLastChange(of landing: DiffLanding) {
+        guard let around, let line = landing.line else { return NSSound.beep() }
+        var asked: DiffPanel.Origin?
+        if landing.isWholeFile {
+            // Not a line of the diff, so as it is now: what this pull
+            // request did to it is part of the answer.
+            asked = checkout.map {
+                .init(
+                    asked: landing, file: FileAtCommit(commit: $0.commit, path: landing.path),
+                    line: line.number
+                )
+            }
+        } else if let file = files.first(where: { $0.path == landing.path }) {
+            let before = line.side == .old
+                ? line.number
+                : file.change == .added ? nil : file.patch.flatMap { DiffLineNumbers.old(forNew: line.number, in: $0) }
+            if before == nil {
+                asked = .init(asked: landing, file: nil, line: line.number)
+            } else if let base = around.base, let before {
+                asked = .init(
+                    asked: landing,
+                    file: FileAtCommit(commit: base, path: file.previousPath ?? file.path), line: before
+                )
+            }
+        }
+        guard let asked else {
+            panel.content = .note("GitHub has not said yet which commit this pull request started from. Try again in a moment.")
+            return
+        }
+        panel.content = .origin(asked)
+        if let file = asked.file { around.loadOrigins(of: file) }
+    }
+
+    private func edit(_ landing: DiffLanding) {
+        guard let around, landing.path != ChangedFile.conversationPath else { return NSSound.beep() }
+        let patch = files.first { $0.path == landing.path }?.patch
+        let line = switch landing.line {
+        case nil: 1
+        case let spot? where spot.side == .new: spot.number
+        case let spot?: patch.flatMap { DiffLineNumbers.new(forOld: spot.number, in: $0) } ?? 1
+        }
+        if let why = around.openInEditor(landing.path, line) { panel.content = .note(why) }
+    }
+
+    private var tools: DiffTools {
+        DiffTools(
+            pointer: pointer,
+            annotations: around?.annotations?.byLine ?? [:],
+            moved: moves.lines,
+            visit: { landing in trail.go(to: landing, from: here) },
+            askLastChange: around.map { _ in { askLastChange(of: $0) } },
+            openInEditor: around.map { _ in { edit($0) } }
+        )
     }
 
     /// Whether the tree is set to every file of the commit.
@@ -235,6 +441,7 @@ struct DiffOverlay: View {
     /// A file picked in the tree: its diff where it has one, the whole
     /// file where it does not.
     private func choose(_ path: String) {
+        if here?.path != path { trail.leave(here) }
         if browsing, !browser.changed.contains(path) {
             browser.viewing = path
         } else {
@@ -278,27 +485,43 @@ struct DiffOverlay: View {
     /// column has not built yet cannot be found by name; once the file
     /// is there, a row of it can, however far down.
     private func show(_ hit: DiffHit, with reader: ScrollViewProxy) {
-        if browsing, let checkout, let line = hit.anchor {
+        if browsing, checkout != nil, let line = hit.anchor {
             // Every match of the checkout opens its file whole, changed
             // or not: a match outside the hunks has no row in the diff.
-            let switching = browser.viewing != hit.path
-            browser.viewing = hit.path
-            find.scrolling?.cancel()
-            find.scrolling = Task { @MainActor in
-                await browser.read(hit.path, checkout)
-                if switching { try? await Task.sleep(for: .milliseconds(250)) }
-                guard !Task.isCancelled else { return }
-                reader.scrollTo(DiffSearch.target(hit.path, line), anchor: .center)
-            }
+            if here?.path != hit.path { trail.leave(here) }
+            open(whole: hit.path, at: line, with: reader)
             return
         }
+        if here?.path != hit.path { trail.leave(here) }
         land(on: hit, with: reader)
+    }
+
+    /// Shows a file of the commit in place of the diff, at a line of it.
+    private func open(whole path: String, at line: DiffSpot?, with reader: ScrollViewProxy) {
+        guard let checkout else { return }
+        let switching = browser.viewing != path
+        browser.viewing = path
+        guard let line else { return }
+        pointer.arrived(at: DiffLanding(path: path, line: line, isWholeFile: true))
+        find.scrolling?.cancel()
+        find.scrolling = Task { @MainActor in
+            await browser.read(path, checkout)
+            if switching { try? await Task.sleep(for: .milliseconds(250)) }
+            guard !Task.isCancelled else { return }
+            reader.scrollTo(DiffSearch.target(path, line), anchor: .center)
+        }
     }
 
     /// The same in the diff itself, which is where conversations are drawn.
     private func land(on hit: DiffHit, with reader: ScrollViewProxy, arriving: Bool = false) {
-        let unfolding = viewed?.state(hit.path).isFolded == true && !find.revealed.contains(hit.path)
-        if unfolding { find.reveal(hit.path) }
+        let tucked = files.first { $0.path == hit.path }.map(isTucked) ?? false
+        if tucked { unfolded.toggle(hit.path) }
+        let folded = viewed?.state(hit.path).isFolded == true && !find.revealed.contains(hit.path)
+        if folded { find.reveal(hit.path) }
+        let unfolding = tucked || folded
+        if let line = hit.anchor {
+            pointer.arrived(at: DiffLanding(path: hit.path, line: line))
+        }
         let elsewhere = arriving || hit.path != place.path
         // Not gliding, unlike a click in the tree: the second step has to
         // find the file where it will be, not where it is passing.
@@ -438,9 +661,15 @@ struct DiffOverlay: View {
 
     /// Whether the tick count is on the bar. The divider after it has
     /// nothing to divide when it is not.
-    private var showsViewedCount: Bool {
-        guard let viewed else { return false }
-        return viewed.count(of: files) > 0
+    private var showsViewedCount: Bool { (progress?.filesRead ?? 0) > 0 }
+
+    /// How far the reading has got. Nil where nothing is ticked.
+    private var progress: ReadProgress? {
+        viewed.map { viewed in
+            ReadProgress(
+                of: files, isGenerated: isGenerated, isRead: { viewed.state($0) == .viewed }
+            )
+        }
     }
 
     /// What everything in the bar is set in.
@@ -461,13 +690,16 @@ struct DiffOverlay: View {
             //
             // The number a review is actually measured against, next to
             // the one it is measured out of.
-            if showsViewedCount, let viewed {
-                Text("\(viewed.count(of: files)) of \(files.count) viewed")
+            if let progress, progress.filesRead > 0 {
+                Text(verbatim: "\(progress.filesRead) of \(progress.files) viewed \u{00B7} \(progress.percent)%")
                     .font(Self.barFont)
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
                     .lineLimit(1)
                     .fixedSize()
+                    .help("\(progress.linesRead) of \(progress.lines) changed lines read."
+                        + (progress.generated > 0
+                            ? " \(progress.generated) written by a tool are not counted." : ""))
             }
             // Beside the counts, because it belongs to what is being
             // read rather than to the controls for leaving -- and because
@@ -750,8 +982,10 @@ struct DiffOverlay: View {
         if await review.approve() { close() }
     }
 
-    private var additions: Int { files.reduce(0) { $0 + $1.additions } }
-    private var deletions: Int { files.reduce(0) { $0 + $1.deletions } }
+    /// Without what a tool wrote, which is thousands of lines for one
+    /// updated package and would be the whole number.
+    private var additions: Int { files.reduce(0) { $0 + (isGenerated($1.path) ? 0 : $1.additions) } }
+    private var deletions: Int { files.reduce(0) { $0 + (isGenerated($1.path) ? 0 : $1.deletions) } }
 
     /// The list on the left, as the directories the files live in.
     ///
@@ -808,6 +1042,11 @@ struct DiffOverlay: View {
                 // the page cannot disagree about how much is there.
                 conversationCount: conversation.map { withThreads($0).count } ?? 0,
                 changedPaths: browsing ? browser.changed : nil,
+                annotations: around?.annotations?.byLine ?? [:],
+                owned: around?.facts?.owned ?? [:],
+                isGenerated: { isGenerated($0) },
+                tickAll: browsing || viewed == nil
+                    ? nil : around.map { around in { around.setViewed($0, $1) } },
                 current: browsing ? (browser.viewing ?? place.path) : place.path,
                 choose: choose
             )
@@ -859,9 +1098,7 @@ struct DiffOverlay: View {
             case .loading(let stage):
                 HStack(spacing: 6) {
                     ProgressView().controlSize(.small)
-                    Text(stage == .cloning
-                        ? "Cloning \u{2014} the first time takes a while"
-                        : stage == .fetching ? "Fetching" : "Checking out")
+                    Text(stage.words)
                 }
                 .foregroundStyle(.secondary)
             case .failed(let why):
@@ -937,6 +1174,10 @@ struct DiffOverlay: View {
         // every band stopped at the end of its longest line and a diff of
         // short lines sat in a narrow column of colour.
         return VStack(spacing: 0) {
+            if let around {
+                DiffReadingBar(around: around, trail: trail, jump: { follow($0) })
+                Divider()
+            }
             if find.isOpen {
                 DiffFindBar(
                     find: find, prompt: browsing ? "Find in every file" : "Find in diff and comments"
@@ -1007,9 +1248,51 @@ struct DiffOverlay: View {
                 browser.viewing = nil
                 land(on: hit, with: reader, arriving: returning)
             }
+            .onChange(of: trail.request) {
+                if let landing = trail.destination { arrive(at: landing, with: reader) }
+            }
             }
             .environment(\.diffFind, find.marks)
+            .environment(\.diffTools, tools)
             .environment(\.conversationWriting, conversationWriting)
+
+            DiffPanelView(
+                panel: panel,
+                origin: { around?.origins(of: $0) },
+                loadFiles: loadAndLookAgain,
+                filesStage: {
+                    if case .loading(let stage) = browser.status { stage.words } else { nil }
+                }(),
+                visit: visit
+            )
+        }
+        .overlay(alignment: .top) {
+            if quick.isOpen {
+                QuickOpenView(
+                    model: quick,
+                    paths: browser.status == .ready ? browser.files.map(\.path) : files.map(\.path),
+                    changed: Set(files.map(\.path)),
+                    isPartial: browser.status != .ready
+                ) { path in
+                    let isChanged = (allFiles ?? files).contains { $0.path == path }
+                    trail.go(to: DiffLanding(path: path, isWholeFile: !isChanged), from: here)
+                }
+            }
+        }
+    }
+
+    /// Brings the files a name could not be looked for in, and looks.
+    private func loadAndLookAgain() {
+        guard let checkout, case .symbol(let symbol) = panel.content else { return }
+        Task {
+            await browser.load(checkout, diff: allFiles ?? files)
+            if case .failed(let why) = browser.status {
+                var failed = symbol
+                failed.status = .failed(why)
+                panel.content = .symbol(failed)
+            } else {
+                look(up: symbol.name, from: symbol.from)
+            }
         }
     }
 
@@ -1099,6 +1382,8 @@ struct DiffOverlay: View {
                     whole.toggle(file.path)
                 }
                 : nil,
+            edit: around != nil && file.change != .removed
+                ? { edit(DiffLanding(path: file.path, line: DiffJumps.firstChange(of: file))) } : nil,
             url: file.url(pullRequest: pullRequest)
         )
     }
@@ -1109,6 +1394,8 @@ struct DiffOverlay: View {
     /// file's old name, which matches nothing here. Done once, at the
     /// top, rather than at each of the five places a path is compared.
     private var conversations: [ReviewThread] {
+        // An older commit's lines are not the ones they count in.
+        if around?.isPast == true { return [] }
         guard isNarrowed else { return everyConversation }
         return SpanLines.conversations(everyConversation, in: files)
     }
@@ -1118,7 +1405,9 @@ struct DiffOverlay: View {
         ReviewThreadPlacement.underCurrentNames(threads, in: allFiles ?? files)
     }
 
-    private var isNarrowed: Bool { since?.changes?.files != nil }
+    private var isNarrowed: Bool {
+        since?.changes?.files != nil || around?.changes?.files != nil
+    }
 
     /// The open conversations the narrowed diff has no place for.
     private var hiddenConversations: Int {
@@ -1128,6 +1417,7 @@ struct DiffOverlay: View {
 
     /// The unsent remarks to draw in a file.
     private func drafts(in path: String) -> [DraftComment] {
+        if around?.isPast == true { return [] }
         let mine = draft?.comments(in: path) ?? []
         return isNarrowed ? mine.filter { $0.isReply || $0.side == .new } : mine
     }
@@ -1136,6 +1426,7 @@ struct DiffOverlay: View {
     /// what the whole diff allows.
     private func writable(in path: String) -> Set<Int>? {
         guard isNarrowed else { return nil }
+        if around?.isPast == true { return [] }
         return SpanLines.writable(in: allFiles?.first { $0.path == path }?.patch)
     }
 
@@ -1191,7 +1482,7 @@ struct DiffOverlay: View {
             place.go(to: path)
             return
         }
-        since?.choose(false)
+        if around?.range != nil { around?.read(nil) } else { since?.choose(false) }
         Task { @MainActor in
             // The file has to be drawn before it can be scrolled to.
             try? await Task.sleep(for: .milliseconds(250))
@@ -1231,7 +1522,19 @@ struct DiffOverlay: View {
             // A ticked file keeps its header and its place, and folds the
             // patch away. Folded rather than hidden: the point of the tick
             // is "done with this for now", not "never show me again".
-            if state.isFolded, !find.revealed.contains(file.path) {
+            let tucked = isTucked(file)
+            if !tucked, let patch = file.patch {
+                unplaced(in: file, patch: patch)
+            }
+            if tucked, !state.isFolded {
+                HStack(spacing: 8) {
+                    Text("Written by a tool \u{2014} \(file.additions) added, \(file.deletions) removed")
+                    Button("Show") { unfolded.toggle(file.path) }.controlSize(.small)
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 12)
+            } else if state.isFolded, !find.revealed.contains(file.path) {
                 Text("Viewed \u{2014} click the tick to unfold it again")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -1239,8 +1542,11 @@ struct DiffOverlay: View {
             } else if let patch = file.patch {
                 // Everything written about this file, settled or not.
                 let mine = ReviewThreadPlacement.inFile(threads, path: file.path)
+                // About the file as a whole: it has no line and never had
+                // one, so its place is over all of them.
+                aboutFile(mine)
                 let stranded = ReviewThreadPlacement.stranded(
-                    mine, in: file.path, patch: patch
+                    mine.filter { !$0.isAboutFile }, in: file.path, patch: patch
                 )
                 if !stranded.isEmpty {
                     OutdatedThreadsView(threads: stranded)
@@ -1307,19 +1613,80 @@ struct DiffOverlay: View {
                     .padding(.vertical, 6)
                 }
             } else {
-                Text("GitHub sends no diff for this file \u{2014} it is binary, or too large.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 12)
+                if DiffImages.isImage(file.path), let around {
+                    let pictures = DiffImages.sources(
+                        of: file, in: around.item.repository, base: around.base
+                    )
+                    DiffImagesView(
+                        before: pictures.before, after: pictures.after,
+                        state: { around.picture($0) }, load: { around.loadPicture($0) }
+                    )
+                } else {
+                    Text("GitHub sends no diff for this file \u{2014} it is binary, or too large.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 12)
+                }
                 // Its conversations are still its conversations, and the
                 // list beside this counts them. Without this they were
                 // counted and drawn nowhere: the badge sent you to a file
                 // that said only that it had no diff.
                 let mine = threads.filter { $0.path == file.path }
-                if !mine.isEmpty {
-                    OutdatedThreadsView(threads: mine)
+                aboutFile(mine)
+                let others = mine.filter { !$0.isAboutFile }
+                if !others.isEmpty {
+                    OutdatedThreadsView(threads: others)
                 }
             }
+        }
+    }
+
+    /// The conversations about a file rather than about a line of it.
+    @ViewBuilder
+    private func aboutFile(_ threads: [ReviewThread]) -> some View {
+        ForEach(threads.filter(\.isAboutFile)) { thread in
+            ReviewThreadView(
+                thread: thread,
+                writing: writing,
+                replies: (draft?.comments ?? []).filter { $0.replyTo == thread.id }
+                    .sorted { $0.writtenAt < $1.writtenAt },
+                boxes: boxes,
+                isReplying: boxes.isReplying(to: thread.id)
+            )
+        }
+    }
+
+    /// What the checks said about lines of the file that the diff leaves
+    /// out: a type error in a function nobody touched, say.
+    @ViewBuilder
+    private func unplaced(in file: ChangedFile, patch: String) -> some View {
+        if let said = around?.annotations?.byLine[file.path] {
+            let drawn = Set(DiffCache.shared.numbers(of: patch).compactMap(\.new))
+            let others = said.filter { !drawn.contains($0.key) }.sorted { $0.key < $1.key }
+                .flatMap(\.value)
+            if !others.isEmpty { AnnotationRows(annotations: others, namesLines: true) }
+        }
+    }
+}
+
+/// The moved blocks of the diff on screen, found away from the main thread.
+@MainActor
+final class MovedFinder: ObservableObject {
+    @Published private(set) var lines: MovedLines = .none
+
+    func find(in files: [ChangedFile]) async {
+        let found = await Task.detached { MovedCode.find(in: files) }.value
+        if !Task.isCancelled, found != lines { lines = found }
+    }
+}
+
+extension RepositoryClones.Stage {
+    /// What a clone is doing, for whoever waits for it.
+    var words: String {
+        switch self {
+        case .cloning: "Cloning \u{2014} the first time takes a while"
+        case .fetching: "Fetching"
+        case .checkingOut: "Checking out"
         }
     }
 }
@@ -1394,6 +1761,7 @@ struct PatchLines: View {
     /// belong to the review, not to whichever file is on screen.
     @ObservedObject var boxes: DraftBoxes
     @Environment(\.diffFind) private var find
+    @Environment(\.diffTools) private var tools
     @StateObject private var hovered = HoveredRow()
     /// The block being drawn out with the pointer, if one is.
     @StateObject private var drag = GutterDrag()
@@ -1506,7 +1874,17 @@ struct PatchLines: View {
                 if let gap = gaps[line.id] {
                     expanded(gap, digits: digits)
                 }
+                if let end = movedEnd(of: line), end.opens, let tools {
+                    MovedCaption(
+                        end: end, side: line.number.new == nil ? .old : .new, path: path,
+                        visit: tools.visit
+                    )
+                    .frame(width: column, alignment: .leading)
+                }
                 row(line, digits: digits, carrying: hanging[line.id])
+                if let said = tools?.annotations(in: path, at: line.number.new), !said.isEmpty {
+                    AnnotationRows(annotations: said).frame(width: column, alignment: .leading)
+                }
                 if let here = hanging[line.id] {
                     conversations(here)
                         .frame(width: column, alignment: .leading)
@@ -1617,9 +1995,14 @@ struct PatchLines: View {
                 emphasis: [],
                 emphasisTint: .clear
             )
+            .followed(
+                by: tools, at: landing(DiffSearch.line(number)),
+                width: codeWidth(digits: digits), fontSize: fontSize
+            )
             .padding(.trailing, 12)
         }
         .padding(.vertical, 1)
+        .lineMenu(tools, at: landing(DiffSearch.line(number)))
     }
 
     /// Whether the box is open on this row.
@@ -1724,6 +2107,24 @@ struct PatchLines: View {
         return nil
     }
 
+    /// Where a changed line came from or went to. Never for a whole file,
+    /// which is not a change.
+    private func movedEnd(of line: PatchLine) -> MovedLines.End? {
+        guard !isWholeFile, (line.number.old == nil) != (line.number.new == nil) else { return nil }
+        return tools?.moved.end(of: DiffSearch.line(line.number), in: path)
+    }
+
+    private func landing(_ spot: DiffSpot?) -> DiffLanding? {
+        spot.map { DiffLanding(path: path, line: $0, isWholeFile: isWholeFile) }
+    }
+
+    /// How much of the column is left for the code itself.
+    private func codeWidth(digits: Int) -> CGFloat {
+        let numbers = showsLineNumbers
+            ? CGFloat(isWholeFile ? digits : digits * 2 + 1) * (markerWidth - 10) + 20 : 0
+        return column - numbers - markerWidth - 12
+    }
+
     private func row(
         _ line: PatchLine, digits: Int, carrying here: [ReviewThread]? = nil
     ) -> some View {
@@ -1761,6 +2162,9 @@ struct PatchLines: View {
                 found: marks.found,
                 current: marks.current
             )
+            .followed(
+                by: tools, at: landing(spot), width: codeWidth(digits: digits), fontSize: fontSize
+            )
             .foregroundStyle(kind.textTint)
             .padding(.trailing, 12)
         }
@@ -1769,7 +2173,8 @@ struct PatchLines: View {
         // In a plain rectangle: a bare colour background rounds its
         // corners on this system, which made every added and removed line
         // look like a pill.
-        .background(kind.background, in: Rectangle())
+        .background(kind.background(moved: movedEnd(of: line) != nil), in: Rectangle())
+        .lineMenu(tools, at: landing(spot))
         // The same rule a conversation carries down its own left edge,
         // continued up over the line it is about. The two then read as
         // one block, and a reader scrolling past sees the mark on the
@@ -1997,6 +2402,17 @@ enum DiffLineKind {
         }
     }
 
+    /// A line that only moved, on a band half as strong: it is not new,
+    /// and the eye should go to what is.
+    func background(moved: Bool) -> Color {
+        guard moved else { return background }
+        return switch self {
+        case .added: .green.opacity(0.06)
+        case .removed: .red.opacity(0.06)
+        case .hunk, .context: background
+        }
+    }
+
     var background: Color {
         switch self {
         case .added: .green.opacity(0.14)
@@ -2074,6 +2490,14 @@ struct FileTreeRows: View {
     /// What the pull request changed, where the tree holds every file of
     /// the commit. Nil where every file in it is a change.
     var changedPaths: Set<String>?
+    /// What the checks said about lines of each file.
+    var annotations: [String: [Int: [CheckAnnotation]]] = [:]
+    /// The files this person answers for, with the owner that makes it so.
+    var owned: [String: [String]] = [:]
+    var isGenerated: (String) -> Bool = { _ in false }
+    /// Ticks everything under a folder, or takes the ticks back. Nil leaves
+    /// the folders without one.
+    var tickAll: ((_ viewed: Bool, _ paths: [String]) -> Void)?
     /// The file the diff is showing, which this list marks.
     var current: String?
     /// What to do when one is picked.
@@ -2092,10 +2516,13 @@ struct FileTreeRows: View {
                 }
                 .buttonStyle(.plain)
             case .folder(let folder):
-                Button { open.toggle(folder.path) } label: {
-                    folderRow(folder, depth: row.depth)
+                HStack(spacing: 4) {
+                    Button { open.toggle(folder.path) } label: {
+                        folderRow(folder, depth: row.depth)
+                    }
+                    .buttonStyle(.plain)
+                    if let tickAll { folderTick(folder, tickAll) }
                 }
-                .buttonStyle(.plain)
             }
         }
     }
@@ -2135,6 +2562,35 @@ struct FileTreeRows: View {
         changedPaths.map { !$0.contains(file.path) } ?? false
     }
 
+    /// How much of a folder has been read, on the button that ticks all of
+    /// it.
+    private func folderTick(
+        _ folder: FileTree.Folder, _ tick: @escaping (Bool, [String]) -> Void
+    ) -> some View {
+        let files = folder.files
+        let progress = ReadProgress(
+            of: files, isGenerated: isGenerated, isRead: { viewed[$0] == .viewed }
+        )
+        let isDone = files.allSatisfy { viewed[$0.path] == .viewed }
+        return Button { tick(!isDone, files.map(\.path)) } label: {
+            HStack(spacing: 3) {
+                if !isDone, progress.filesRead > 0 {
+                    Text(verbatim: "\(progress.percent)%").monospacedDigit()
+                }
+                Image(systemName: isDone ? "checkmark.circle.fill" : "circle")
+            }
+            .font(.caption2)
+            .foregroundStyle(isDone ? Ink.green : Ink.gray)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .pointerStyle(.link)
+        .help(isDone
+            ? "Take the ticks in \(folder.path) back"
+            : "Mark everything in \(folder.path) as viewed. \(progress.linesRead) of \(progress.lines) changed lines read so far.")
+        .accessibilityLabel(isDone ? "Unmark \(folder.name) as viewed" : "Mark \(folder.name) as viewed")
+    }
+
     private func fileRow(_ file: ChangedFile, depth: Int) -> some View {
         let state = viewed[file.path] ?? .unviewed
         return HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -2172,7 +2628,31 @@ struct FileTreeRows: View {
                     .foregroundStyle(state == .viewed ? Ink.green : Ink.orange)
                     .help(state.label)
             }
+            if let owners = owned[file.path] {
+                Image(systemName: "person.fill")
+                    .font(.caption2)
+                    .foregroundStyle(Ink.teal)
+                    .help("Yours to look after, as \(owners.joined(separator: ", "))")
+            }
+            if !file.isConversation, !isUnchanged(file), isGenerated(file.path) {
+                Image(systemName: "gearshape")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .help("Written by a tool. Not counted in what is left to read.")
+            }
             Spacer(minLength: 4)
+            if let said = annotations[file.path]?.values.flatMap({ $0 }), !said.isEmpty {
+                let worst = CheckAnnotation.Level.allCases.first { level in
+                    said.contains { $0.level == level }
+                } ?? .notice
+                HStack(spacing: 2) {
+                    Image(systemName: worst.symbolName)
+                    Text(verbatim: "\(said.count)").monospacedDigit()
+                }
+                .font(.caption2)
+                .foregroundStyle(worst.tint)
+                .help(said.count == 1 ? "1 message from the checks" : "\(said.count) messages from the checks")
+            }
             if file.isConversation, conversationCount > 0 {
                 HStack(spacing: 2) {
                     Image(systemName: "bubble.left.fill")

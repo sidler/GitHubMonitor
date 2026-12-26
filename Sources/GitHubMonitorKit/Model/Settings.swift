@@ -256,6 +256,23 @@ public final class Settings {
         didSet { store.set(showsDiffLineNumbers, forKey: Key.showsDiffLineNumbers) }
     }
 
+    /// Whether a diff leaves out lines whose only change is their
+    /// indentation. Off to begin with: it hides something.
+    public var hidesWhitespaceChanges: Bool {
+        didSet { store.set(hidesWhitespaceChanges, forKey: Key.hidesWhitespaceChanges) }
+    }
+
+    /// The editor a line of a diff is opened in.
+    public var editor: ExternalEditor {
+        didSet { store.set(editor.rawValue, forKey: Key.editor) }
+    }
+
+    /// The folder this person keeps their own checkouts in, for the editor
+    /// to find a file in. Not the app's clones, which nobody edits.
+    public var checkoutsRoot: String {
+        didSet { store.set(checkoutsRoot, forKey: Key.checkoutsRoot) }
+    }
+
     /// Whether a review window shows what the pane shows -- the
     /// description, the conversation, the checks, the reviewers.
     ///
@@ -493,6 +510,9 @@ public final class Settings {
         // Absent means on rather than off: a fresh install should show
         // them, and `as? Bool` on a missing key is nil, not false.
         showsDiffLineNumbers = store.object(forKey: Key.showsDiffLineNumbers) as? Bool ?? true
+        hidesWhitespaceChanges = store.object(forKey: Key.hidesWhitespaceChanges) as? Bool ?? false
+        editor = store.string(forKey: Key.editor).flatMap(ExternalEditor.init(rawValue:)) ?? .system
+        checkoutsRoot = store.string(forKey: Key.checkoutsRoot) ?? ""
         showsDiffInspector = store.object(forKey: Key.showsDiffInspector) as? Bool ?? false
         diffFontSize = Self.clampedFontSize(
             store.object(forKey: Key.diffFontSize) as? Double ?? Self.defaultDiffFontSize
@@ -636,6 +656,9 @@ public final class Settings {
         static let overdueDays = "overdueDays"
         static let diffFontSize = "diffFontSize"
         static let showsDiffLineNumbers = "showsDiffLineNumbers"
+        static let hidesWhitespaceChanges = "hidesWhitespaceChanges"
+        static let editor = "editor"
+        static let checkoutsRoot = "checkoutsRoot"
         static let showsDiffInspector = "showsDiffInspector"
         static let diffLayout = "diffLayout"
         static let syntaxScheme = "syntaxScheme"

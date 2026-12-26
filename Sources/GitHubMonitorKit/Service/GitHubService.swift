@@ -695,8 +695,100 @@ public struct GitHubService: Sendable {
         return ChangedFilesQuery.ordered(files)
     }
 
+    // MARK: - Around a diff
+
+    /// What the checks of a pull request's newest commit said about lines.
+    public func annotations(pullRequestID: String) async throws -> CheckAnnotations? {
+        AnnotationQuery.annotations(
+            from: try await client.graphQL(AnnotationQuery.document, variables: ["id": pullRequestID])
+        )
+    }
+
+    /// Who wrote the lines of a file, as it stood at a commit.
+    public func origins(of file: FileAtCommit, inRepository repository: String) async throws -> [LineOrigin] {
+        let parts = try Self.parts(repository)
+        return try BlameQuery.origins(from: try await client.graphQL(
+            BlameQuery.document,
+            variables: ["owner": parts.owner, "name": parts.name, "commit": file.commit, "path": file.path]
+        ))
+    }
+
+    /// Where the branch of a pull request left its base.
+    public func mergeBase(inRepository repository: String, base: String, head: String) async throws -> String {
+        guard let url = CompareQuery.mergeBaseURL(repository: repository, base: base, head: head) else {
+            throw GitHubError.decoding("not a repository this app can read")
+        }
+        return try CompareQuery.mergeBase(from: try await client.get(url).0)
+    }
+
+    public func reviewBase(
+        pullRequestID: String
+    ) async throws -> (commit: String?, owners: CodeOwners?) {
+        ReviewFactsQuery.base(from: try await client.graphQL(
+            ReviewFactsQuery.baseDocument, variables: ["id": pullRequestID]
+        ))
+    }
+
+    public func teams(of login: String, inOrganizationOf repository: String) async throws -> [String] {
+        ReviewFactsQuery.teams(from: try await client.graphQL(
+            ReviewFactsQuery.teamsDocument,
+            variables: ["owner": try Self.parts(repository).owner, "login": login]
+        ))
+    }
+
+    public func generated(
+        among paths: [String], at commit: String, inRepository repository: String
+    ) async throws -> [String: Bool] {
+        let parts = try Self.parts(repository)
+        var found: [String: Bool] = [:]
+        for start in stride(from: 0, to: paths.count, by: ReviewFactsQuery.batch) {
+            let asked = Array(paths[start..<min(start + ReviewFactsQuery.batch, paths.count)])
+            var variables: [String: Any] = ["owner": parts.owner, "name": parts.name, "commit": commit]
+            for (index, path) in asked.enumerated() { variables["p\(index)"] = path }
+            let payload = try await client.graphQL(
+                ReviewFactsQuery.generatedDocument(count: asked.count), variables: variables
+            )
+            found.merge(ReviewFactsQuery.generated(from: payload, asked: asked)) { $1 }
+        }
+        return found
+    }
+
+    /// The bytes of a picture in the repository.
+    public func picture(_ source: DiffImageSource) async throws -> Data {
+        guard let url = source.url else { throw GitHubError.decoding("not a repository this app can read") }
+        return try await client.get(url, headers: ["Accept": "application/vnd.github.raw+json"]).0
+    }
+
+    private static func parts(_ repository: String) throws -> (owner: String, name: String) {
+        guard let parts = ChangedFilesQuery.repository(repository) else {
+            throw GitHubError.decoding("repository is not owner/name: \(repository)")
+        }
+        return parts
+    }
+
+    /// Leaves a reaction on a comment, or takes it back.
+    public func setReaction(_ kind: Reaction.Kind, on commentID: String, to wanted: Bool) async throws {
+        _ = try await client.graphQL(
+            ReactionQuery.document(adding: wanted),
+            variables: ["id": commentID, "content": kind.rawValue]
+        )
+    }
+
+    /// Ticks several files off, or takes the ticks back.
+    public func setViewed(_ viewed: Bool, pullRequestID: String, paths: [String]) async throws {
+        for start in stride(from: 0, to: paths.count, by: ViewedFilesQuery.batch) {
+            let asked = Array(paths[start..<min(start + ViewedFilesQuery.batch, paths.count)])
+            var variables: [String: Any] = ["id": pullRequestID]
+            for (index, path) in asked.enumerated() { variables["p\(index)"] = path }
+            _ = try await client.graphQL(
+                ViewedFilesQuery.document(setting: viewed, count: asked.count), variables: variables
+            )
+        }
+    }
+
     /// What was pushed over a span, within the files of a pull request.
-    public func changes(over span: ReviewSpan, within files: [ChangedFile]) async throws -> SpanChanges {
+    /// Nil for every file it touches.
+    public func changes(over span: ReviewSpan, within files: [ChangedFile]?) async throws -> SpanChanges {
         guard let url = CompareQuery.url(span) else {
             throw GitHubError.decoding("not a repository this app can read")
         }
@@ -1007,6 +1099,24 @@ public struct GitHubService: Sendable {
             throw GitHubError.decoding("invalid thread id")
         }
         try await client.patch(url)
+    }
+
+    /// Files a thread away, as the web's inbox does with "Done".
+    public func markDone(threadID: String) async throws {
+        try await client.delete(try Self.thread(threadID))
+    }
+
+    /// Stops the news about a thread until this person writes in it or is
+    /// named in it again.
+    public func unsubscribe(threadID: String) async throws {
+        try await client.delete(try Self.thread(threadID).appendingPathComponent("subscription"))
+    }
+
+    private static func thread(_ id: String) throws -> URL {
+        guard let url = URL(string: "https://api.github.com/notifications/threads/\(id)") else {
+            throw GitHubError.decoding("invalid thread id")
+        }
+        return url
     }
 
     /// Every list in one request: whatever searches the saved lists come to,

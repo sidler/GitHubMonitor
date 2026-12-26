@@ -1,12 +1,19 @@
 import Foundation
 
-/// The jumps through a diff that go by what is left to do rather than by
-/// what comes next.
+/// The ways of getting about a diff that have a key of their own.
 public enum DiffJump: String, CaseIterable, Sendable {
     case nextConversation
     case previousConversation
     case nextUnviewed
     case viewedAndNext
+    case nextChange
+    case previousChange
+    case back
+    case forward
+    case quickOpen
+    case definition
+    case lastChange
+    case openInEditor
 
     public var label: String {
         switch self {
@@ -14,8 +21,20 @@ public enum DiffJump: String, CaseIterable, Sendable {
         case .previousConversation: "Previous Open Conversation"
         case .nextUnviewed: "Next Unviewed File"
         case .viewedAndNext: "Mark as Viewed and Go to Next"
+        case .nextChange: "Next Change"
+        case .previousChange: "Previous Change"
+        case .back: "Go Back"
+        case .forward: "Go Forward"
+        case .quickOpen: "Open File Quickly\u{2026}"
+        case .definition: "Definition and Usages"
+        case .lastChange: "Who Last Changed This Line"
+        case .openInEditor: "Open in Editor"
         }
     }
+
+    /// Whether its key means something in a text being written, and has to
+    /// be left to it there.
+    public var yieldsToTyping: Bool { self == .nextChange || self == .previousChange }
 }
 
 /// A conversation on the diff, as somewhere to go.
@@ -68,6 +87,60 @@ public enum DiffJumps {
         return (1...count).lazy
             .map { stops[((index + $0 * step.signum()) % count + count) % count] }
             .first(where: \.isOpen)
+    }
+
+    /// The first line of every run of changed lines, in reading order.
+    ///
+    /// Unlike the other jumps these do not go round: they are how a diff is
+    /// read from top to bottom, and the end of it is worth noticing.
+    ///
+    /// - Parameters:
+    ///   - from: where the reader is, as closely as is known.
+    ///   - path: the file being read, whose top counts where `from` is in
+    ///     no file or has no line.
+    public static func change(
+        _ step: Int, from: DiffLanding?, at path: String?, in files: [ChangedFile]
+    ) -> DiffLanding? {
+        let here = from ?? path.map { DiffLanding(path: $0) }
+        let file = here.flatMap { here in files.firstIndex { $0.path == here.path } }
+        if let file, let line = here?.line, let patch = files[file].patch {
+            let numbers = DiffLineNumbers.read(patch)
+            let row = numbers.firstIndex { line.side == .new ? $0.new == line.number : $0.old == line.number }
+            if let row {
+                let starts = changeStarts(in: numbers)
+                let found = step > 0 ? starts.first { $0 > row } : starts.last { $0 < row }
+                if let found { return landing(numbers[found], in: files[file].path) }
+            }
+        } else if let file, step > 0, let first = edge(of: files[file], first: true) {
+            return first
+        }
+        let others = step > 0
+            ? Array(files[((file ?? -1) + 1)...]) : Array(files[..<(file ?? files.count)].reversed())
+        return others.lazy.compactMap { edge(of: $0, first: step > 0) }.first
+    }
+
+    /// Where a file starts to change.
+    public static func firstChange(of file: ChangedFile) -> DiffSpot? {
+        edge(of: file, first: true)?.line
+    }
+
+    private static func edge(of file: ChangedFile, first: Bool) -> DiffLanding? {
+        guard let patch = file.patch else { return nil }
+        let numbers = DiffLineNumbers.read(patch)
+        let starts = changeStarts(in: numbers)
+        return (first ? starts.first : starts.last).flatMap { landing(numbers[$0], in: file.path) }
+    }
+
+    private static func landing(_ number: DiffLineNumber, in path: String) -> DiffLanding? {
+        DiffSearch.line(number).map { DiffLanding(path: path, line: $0) }
+    }
+
+    /// Rows where changed lines begin. A changed line is in one file only.
+    private static func changeStarts(in numbers: [DiffLineNumber]) -> [Int] {
+        func isChange(_ number: DiffLineNumber) -> Bool { (number.old == nil) != (number.new == nil) }
+        return numbers.indices.filter { index in
+            isChange(numbers[index]) && (index == 0 || !isChange(numbers[index - 1]))
+        }
     }
 
     /// The next file that has not been ticked off, not counting this one.

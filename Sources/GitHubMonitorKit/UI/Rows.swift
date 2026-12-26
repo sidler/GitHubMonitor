@@ -186,6 +186,19 @@ struct PullRequestRow: View {
                 }
             }
 
+            // How much there is to read, which is what decides whether one
+            // fits in before lunch.
+            if !compact, let size = item.size {
+                HStack(spacing: 4) {
+                    Text(verbatim: "+\(size.additions)")
+                        .foregroundStyle(rowTint(Ink.green, selected: isRowSelected))
+                    Text(verbatim: "\u{2212}\(size.deletions)")
+                        .foregroundStyle(rowTint(Ink.red, selected: isRowSelected))
+                }
+                .monospacedDigit()
+                .help(size.label)
+            }
+
             // Next to the status symbols rather than before the
             // title: it is a state of the pull request, like the
             // review and check results beside it.

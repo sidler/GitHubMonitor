@@ -400,6 +400,16 @@ private struct GeneralSettingsView: View {
 
     @StateObject private var loginItem = LoginItemModel()
 
+    private func chooseCheckouts() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.prompt = "Use this folder"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        settings.checkoutsRoot = url.path
+    }
+
     var body: some View {
         Form {
             Section("Menu bar") {
@@ -487,6 +497,27 @@ private struct GeneralSettingsView: View {
                 .lineLimit(1)
 
                 Text("The patch only. File names and the tree beside them keep their size, and \u{2318}+ and \u{2318}\u{2212} change this while a diff is open. The numbers are the line's place in both files \u{2014} before the change, then after. Side by side puts the old file beside the new one, and can also be switched from the diff's own header.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Section("Editor") {
+                Picker("Open code in", selection: $settings.editor) {
+                    ForEach(ExternalEditor.allCases, id: \.self) { option in
+                        Text(option.label).tag(option)
+                    }
+                }
+                LabeledContent("Your checkouts are in") {
+                    HStack {
+                        Text(verbatim: settings.checkoutsRoot.isEmpty ? "Not set" : settings.checkoutsRoot)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        Button("Choose\u{2026}") { chooseCheckouts() }
+                    }
+                }
+
+                Text("\u{2303}\u{2318}E in a diff opens the line under the pointer. The checkout is found by the address of its remote, in this folder or up to two below it, and opened as it stands \u{2014} whichever branch that is.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

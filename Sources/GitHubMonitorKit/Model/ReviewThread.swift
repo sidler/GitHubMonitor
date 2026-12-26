@@ -47,6 +47,9 @@ public struct ReviewThread: Identifiable, Hashable, Sendable {
     /// code it is about travels with it, so it does not matter that the
     /// line beside it today is somebody else's.
     public let hunk: String?
+    /// Whether it is about the file as a whole, and has no line because it
+    /// never had one.
+    public let isAboutFile: Bool
 
     public init(
         id: String,
@@ -57,7 +60,8 @@ public struct ReviewThread: Identifiable, Hashable, Sendable {
         isOutdated: Bool,
         comments: [IssueComment],
         originalLine: Int? = nil,
-        hunk: String? = nil
+        hunk: String? = nil,
+        isAboutFile: Bool = false
     ) {
         self.id = id
         self.path = path
@@ -68,6 +72,7 @@ public struct ReviewThread: Identifiable, Hashable, Sendable {
         self.comments = comments
         self.originalLine = originalLine
         self.hunk = hunk
+        self.isAboutFile = isAboutFile
     }
 
     /// The same thread, settled or unsettled, for showing a change
@@ -76,7 +81,7 @@ public struct ReviewThread: Identifiable, Hashable, Sendable {
         ReviewThread(
             id: id, path: path, line: line, side: side,
             isResolved: resolved, isOutdated: isOutdated, comments: comments,
-            originalLine: originalLine, hunk: hunk
+            originalLine: originalLine, hunk: hunk, isAboutFile: isAboutFile
         )
     }
 
@@ -85,7 +90,7 @@ public struct ReviewThread: Identifiable, Hashable, Sendable {
         ReviewThread(
             id: id, path: path, line: line, side: side,
             isResolved: isResolved, isOutdated: isOutdated, comments: comments,
-            originalLine: originalLine, hunk: hunk
+            originalLine: originalLine, hunk: hunk, isAboutFile: isAboutFile
         )
     }
 

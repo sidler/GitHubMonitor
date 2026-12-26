@@ -150,6 +150,34 @@ final class RepositoryBrowser: ObservableObject {
         return (Array(hits.prefix(Self.mostMatches)), found.more || hits.count > Self.mostMatches)
     }
 
+    /// Where a name is declared and used, nearest to `path` first. Nil
+    /// where the files are not here to be searched.
+    func mentions(
+        of name: String, from path: String, _ access: CheckoutAccess, diff: [ChangedFile]
+    ) async throws -> SymbolLookup.Answer? {
+        await look(access, diff: diff)
+        guard status == .ready else { return nil }
+        let found = try await RepositoryClones.search(
+            name, at: access.commit, repository: access.repository, under: access.root,
+            limit: SymbolLookup.mostMatches, asName: true
+        )
+        return await Task.detached {
+            SymbolLookup.answer(
+                name,
+                in: found.matches.map { .init(path: $0.path, line: $0.line, text: $0.text) },
+                more: found.more, from: path
+            )
+        }.value
+    }
+
+    /// Checks whether the files are here, and waits for the answer.
+    func look(_ access: CheckoutAccess, diff: [ChangedFile]) async {
+        await check(access, diff: diff)
+        while status == .checking, !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+    }
+
     /// A whole file as a patch of unchanged lines, so the diff's own rows
     /// draw it: numbers, colour, the search's marks and the names a jump
     /// scrolls to, with nothing new to keep in step.

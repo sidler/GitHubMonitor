@@ -35,6 +35,35 @@ What changed in each released version. The app shows this file itself, under
 - **Through a review by keyboard** — ⌃⌘↓ and ⌃⌘↑ go to the next open
   conversation, ⌃⌘→ to the next unviewed file, and ⌃⌘V ticks a file and moves
   on.
+- **From change to change, and back** — ⌥↓ and ⌥↑ step through the changes of a
+  diff, ⌘[ and ⌘] go back to where a jump started and forward again.
+- **Definition and usages** — ⌘-click a name in a diff, or ⌃⌘J, and see where
+  it is declared and used in the whole repository.
+- **Open a file quickly** — ⇧⌘O finds one by a few letters of its name.
+- **Open in your editor** — ⌃⌘E opens the line under the pointer in your own
+  checkout. Editor and folder are under Settings → General.
+- **Commit by commit** — read one commit or several in a row instead of the
+  whole pull request, from the bar over the diff or the list of commits.
+- **Hide indentation changes** — lines that only moved sideways are shown as
+  unchanged, and can still be remarked on.
+- **Generated files folded** — lock files and whatever a tool wrote start
+  folded and are not counted in what is left to read.
+- **Moved code is marked** — a block taken out in one place and put in at
+  another is drawn fainter and says where it came from.
+- **What the checks say, at the line** — errors and warnings of the checks stand
+  under the code they are about, and are counted in the file tree.
+- **Progress in lines** — the diff says how much of it you have read, and so
+  does each folder, which can be ticked as a whole.
+- **Pictures compared** — before and after, side by side.
+- **Who last changed this line** — ⌃⌘B names the commit, its author and the
+  pull request it came with.
+- **Your files in the tree** — a mark on those CODEOWNERS gives to you or to
+  one of your teams.
+- **How large a pull request is** — in every row, and as an order for a list.
+- **Reactions** — see them under a comment, leave one and take it back.
+- **Done and unsubscribe** — for a mention, as in GitHub's own inbox.
+- **Remarks on a whole file** — shown at the top of that file, and answered
+  there.
 
 ## 2.19.2
 

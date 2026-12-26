@@ -24,6 +24,9 @@ The project page is at <https://sidler.github.io/GitHubMonitor/>.
 - Approve, request changes, or merge — each bound to the commit you read, refused if somebody pushed since
 - One page holding everything said about it: the reviews, the plain comments, every conversation on the diff, and the remarks you have not sent
 - After a push, read only what is new since your last review; what you had not sent yet comes along
+- Jump from a name to where it is declared and used, step from change to change, and go back again
+- Read a pull request commit by commit, without indentation changes, generated files or moved code in the way
+- See what the checks say at the line they say it about
 - See why a check failed and run it again, turn auto-merge on, update the branch, switch between draft and ready
 - Set and clear labels, read a pull request's commits, see the pictures in a description
 
@@ -137,6 +140,22 @@ and ⌥→ — moves a file at a time, and the tree beside it still jumps anywhe
 **Through a review by keyboard.** ⌃⌘↓ and ⌃⌘↑ go to the next and the previous
 open conversation, ⌃⌘→ to the next file not yet ticked, and ⌃⌘V ticks the one
 being read and moves on. All four are in the *View* menu.
+
+⌥↓ and ⌥↑ step from change to change, and ⌘[ goes back to where the last jump
+started. ⇧⌘O opens a file by a few letters of its name.
+
+**What is behind a line.** ⌘-click a name, or press ⌃⌘J, for where it is
+declared and used in every file of the commit. It goes by the look of a line
+rather than by a compiler, so two methods of one name are two answers. ⌃⌘B says
+who last changed the line under the pointer and with which pull request, and
+⌃⌘E opens it in your own checkout: the editor, and the folder your checkouts
+are in, are under *Settings → General*.
+
+**Less in the way.** The bar over the diff narrows it to one commit or to
+several, and hides changes that are only indentation, except in languages where
+indentation means something. Files a tool wrote start folded, and code that
+only moved is drawn fainter with a note of where from. Remarks go on the newest
+commit, so an older one is read only.
 
 **Only what is new.** When somebody has pushed since your last review, a line
 over the diff offers just those changes, within the files of the pull request.

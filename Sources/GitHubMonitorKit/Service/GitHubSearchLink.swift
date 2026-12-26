@@ -81,7 +81,7 @@ public enum GitHubSearchLink {
         switch sort {
         case .updated: "sort:updated-desc"
         case .created: "sort:created-desc"
-        case .type, .waiting: nil
+        case .type, .waiting, .size: nil
         }
     }
 

@@ -84,6 +84,8 @@ public struct PullRequestItem: Identifiable, Hashable, Sendable, ListedItem {
     /// team says which piece of work this belongs to, and that was
     /// readable in the issue lists and nowhere else.
     public var labels: [IssueLabel]
+    /// How much there is to read. Nil where GitHub was not asked.
+    public var size: PullRequestSize?
 
     public init(
         id: String,
@@ -108,7 +110,8 @@ public struct PullRequestItem: Identifiable, Hashable, Sendable, ListedItem {
         reviews: ReviewTally = .none,
         links: [ItemLink] = [],
         linkedTotal: Int? = nil,
-        labels: [IssueLabel] = []
+        labels: [IssueLabel] = [],
+        size: PullRequestSize? = nil
     ) {
         self.id = id
         self.number = number
@@ -135,6 +138,7 @@ public struct PullRequestItem: Identifiable, Hashable, Sendable, ListedItem {
         self.links = links
         self.linkedTotal = linkedTotal ?? links.count
         self.labels = labels
+        self.size = size
     }
 
     /// The same pull request with this person's approval counted.
@@ -155,7 +159,8 @@ public struct PullRequestItem: Identifiable, Hashable, Sendable, ListedItem {
             reviews: reviews.countingApproval(replacing: viewerReview?.state),
             links: links,
             linkedTotal: linkedTotal,
-            labels: labels
+            labels: labels,
+            size: size
         )
     }
 
@@ -183,6 +188,25 @@ public struct PullRequestItem: Identifiable, Hashable, Sendable, ListedItem {
         case .updated: updatedAt
         case .created: createdAt
         }
+    }
+}
+
+/// How much a pull request changes.
+public struct PullRequestSize: Hashable, Sendable {
+    public let additions: Int
+    public let deletions: Int
+    public let files: Int
+
+    public init(additions: Int, deletions: Int, files: Int) {
+        self.additions = additions
+        self.deletions = deletions
+        self.files = files
+    }
+
+    public var lines: Int { additions + deletions }
+
+    public var label: String {
+        "\(additions) added, \(deletions) removed in \(files == 1 ? "1 file" : "\(files) files")"
     }
 }
 

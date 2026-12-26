@@ -410,7 +410,7 @@ public final class MainWindowController: NSObject, NSWindowDelegate, NSToolbarDe
                 // Everything the scroll will ask for, worked out off the
                 // main thread while the first file is being read.
                 priming: DiffCache.shared.prime(
-                    opened.files.compactMap { file in
+                    quietened(opened.files).compactMap { file in
                         file.patch.map { ($0, file.language) }
                     },
                     from: opened.files.firstIndex { $0.path == opened.path } ?? 0
@@ -462,11 +462,26 @@ public final class MainWindowController: NSObject, NSWindowDelegate, NSToolbarDe
         )
     }
 
+    private func quietened(_ files: [ChangedFile]) -> [ChangedFile] {
+        state.settings.hidesWhitespaceChanges ? QuietFiles.shared.quietened(files) : files
+    }
+
+    private func surroundings(of item: PullRequestItem, in opened: OpenedDiff) -> DiffSurroundings {
+        DiffSurroundings(
+            state: state, controller: controller, item: item, opened: opened,
+            openInEditor: { [state] path, line in
+                EditorOpener.open(path, line: line, of: item.repository, settings: state.settings)
+            }
+        )
+    }
+
     private func overlayContent(_ opened: OpenedDiff) -> DiffOverlay {
         let item = state.pullRequest(withID: opened.pullRequestID)
         let since = item.flatMap { sinceReview(of: $0, in: opened) }
+        let around = item.map { surroundings(of: $0, in: opened) }
+        let commits = around?.changes?.files
         return DiffOverlay(
-            files: since?.changes?.files ?? opened.files,
+            files: quietened(commits ?? since?.changes?.files ?? opened.files),
             pullRequest: opened.url,
             pullRequestID: opened.pullRequestID,
             startingPath: opened.path,
@@ -484,7 +499,9 @@ public final class MainWindowController: NSObject, NSWindowDelegate, NSToolbarDe
             layout: state.settings.diffLayout,
             threads: state.reviewThreads[opened.pullRequestID] ?? [],
             setLayout: { [state] in state.settings.diffLayout = $0 },
-            viewed: ViewedFiles(
+            // Reading a commit is not reading the file: it is ticked where
+            // all of it is on screen.
+            viewed: commits != nil ? nil : ViewedFiles(
                 app: state,
                 pullRequestID: opened.pullRequestID,
                 toggle: { [controller, state] path in
@@ -625,7 +642,9 @@ public final class MainWindowController: NSObject, NSWindowDelegate, NSToolbarDe
                 }
             },
             allFiles: opened.files,
-            since: since,
+            // One choice of what to read at a time.
+            since: around?.range == nil ? since : nil,
+            around: around,
             conversationWriting: item.map { item in
                 ConversationWriting(
                     state: state, controller: controller, repository: item.repository
@@ -1069,6 +1088,9 @@ public final class MainWindowController: NSObject, NSWindowDelegate, NSToolbarDe
             _ = state.reviewThreads
             _ = state.readingSince
             _ = state.changesSince
+            _ = state.readingCommits
+            _ = state.commitChanges
+            _ = state.settings.hidesWhitespaceChanges
             _ = state.fileContents
             _ = state.fileContentsInFlight
             // Puts a chip among the toolbar's controls, which changes how

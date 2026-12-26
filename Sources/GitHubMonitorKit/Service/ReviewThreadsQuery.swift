@@ -31,6 +31,7 @@ public enum ReviewThreadsQuery {
               line
               originalLine
               diffSide
+              subjectType
               isResolved
               isOutdated
               comments(first: \(commentLimit)) {
@@ -90,7 +91,8 @@ public enum ReviewThreadsQuery {
             isOutdated: isOutdated,
             comments: read,
             originalLine: node["originalLine"] as? Int,
-            hunk: comments.first?["diffHunk"] as? String
+            hunk: comments.first?["diffHunk"] as? String,
+            isAboutFile: node["subjectType"] as? String == "FILE"
         )
     }
 }

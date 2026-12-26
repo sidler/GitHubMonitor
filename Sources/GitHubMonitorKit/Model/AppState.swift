@@ -477,6 +477,19 @@ public final class AppState {
 
     /// The reviews narrowed to what changed since the reader's last one.
     public var readingSince: Set<String> = []
+    /// The commits being read instead of the whole pull request, by its id.
+    public var readingCommits: [String: CommitRange] = [:]
+    /// What commits changed. Apart from `changesSince`, which holds only
+    /// the files the pull request ends up changing.
+    public var commitChanges: [ReviewSpan: SpanChanges] = [:]
+    /// What the checks said about lines, by pull request.
+    public var checkAnnotations: [String: CheckAnnotations] = [:]
+    /// The merge base, the generated files and the owners, by pull request.
+    public var reviewFacts: [String: ReviewFacts] = [:]
+    /// Who wrote the lines of a file, once somebody asked about one.
+    public var lineOrigins: [FileAtCommit: LineOriginsState] = [:]
+    /// The pictures of the diffs that are open.
+    public var diffImages: [DiffImageSource: DiffImageState] = [:]
     /// What changed over a span of commits. Kept for as long as the app
     /// runs: two commits never come to differ by something else.
     public var changesSince: [ReviewSpan: SpanChanges] = [:]
@@ -502,6 +515,9 @@ public final class AppState {
     public func closeDiff(_ pullRequestID: String) {
         openedDiffs.removeAll { $0.pullRequestID == pullRequestID }
         readingSince.remove(pullRequestID)
+        readingCommits[pullRequestID] = nil
+        // Megabytes, and of no use to anybody without a diff around them.
+        if openedDiffs.isEmpty { diffImages = [:] }
     }
 
     /// What is left of GitHub's two hourly allowances, as last reported.
@@ -563,10 +579,15 @@ public final class AppState {
 
     /// Changes the words of a comment wherever it is on screen.
     func rewrite(_ commentID: String, to body: String) {
+        change(commentID) { $0.body = body }
+    }
+
+    /// Changes a comment wherever it is on screen.
+    func change(_ commentID: String, _ alter: (inout IssueComment) -> Void) {
         func rewritten(_ comments: [IssueComment]) -> [IssueComment]? {
             guard let index = comments.firstIndex(where: { $0.id == commentID }) else { return nil }
             var changed = comments
-            changed[index].body = body
+            alter(&changed[index])
             return changed
         }
         for (id, detail) in issueDetails {
@@ -687,6 +708,14 @@ public final class AppState {
     /// would spend a request on something arithmetic.
     private func sorted(_ items: [PullRequestItem], by sort: ListSort) -> [PullRequestItem] {
         guard sort != .waiting else { return byWaiting(items) }
+        if sort == .size {
+            // One GitHub gave no size for goes last rather than first: it is
+            // not a pull request without changes.
+            return items.sorted {
+                let (one, other) = ($0.size?.lines ?? .max, $1.size?.lines ?? .max)
+                return one == other ? $0.updatedAt > $1.updatedAt : one < other
+            }
+        }
         return items.sorted { lhs, rhs in
             let left = lhs.date(for: sort.date)
             let right = rhs.date(for: sort.date)

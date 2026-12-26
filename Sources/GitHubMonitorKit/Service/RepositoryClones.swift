@@ -321,12 +321,16 @@ public enum RepositoryClones {
     ///
     /// `more` says there were others. git finds a hundred thousand lines
     /// in a fifth of a second; it is drawing them that does not scale.
+    ///
+    /// - Parameter asName: the whole word and its exact case, which is what
+    ///   a name in code is.
     public static func search(
-        _ text: String, at commit: String, repository: String, under root: URL, limit: Int
+        _ text: String, at commit: String, repository: String, under root: URL, limit: Int,
+        asName: Bool = false
     ) async throws -> (matches: [Match], more: Bool) {
         // shortcut: git folds case for ASCII only, so "Ä" does not find "ä"; use -P with (?i) if that bites.
         let outcome = try await reading(
-            ["grep", "-I", "-i", "-F", "-n", "-z", "--no-color", "-e", text, commit],
+            ["grep", "-I", asName ? "-w" : "-i", "-F", "-n", "-z", "--no-color", "-e", text, commit],
             repository: repository, under: root
         )
         // One is git's way of saying it found nothing.

@@ -3,7 +3,7 @@ import Foundation
 /// Owns the token, the refresh timer and the path from API to `AppState`.
 @MainActor
 public final class RefreshController {
-    private let state: AppState
+    let state: AppState
     private let trendStore: TrendStore
     private let draftStore: DraftStore
     private(set) var service: GitHubService?
@@ -13,6 +13,8 @@ public final class RefreshController {
     /// The full reviews running, so Cancel can end them.
     private var fullReviewTasks: [String: Task<Void, Never>] = [:]
     private var timer: Task<Void, Never>?
+    /// The state the checks were in when their annotations were read.
+    var annotatedChecks: [String: ChecksStatus] = [:]
     private var inFlight: Task<Void, Never>?
     /// The trends load, kept so a change of repository or resolution can
     /// call off the one still running.
@@ -166,7 +168,7 @@ public final class RefreshController {
     /// A cancelled request throws, so each of these guards its writes with
     /// `Task.isCancelled` before making them -- otherwise cancelling would
     /// merely turn the stale write into a stale error message.
-    private func accountTask(_ work: @escaping () async -> Void) {
+    func accountTask(_ work: @escaping () async -> Void) {
         let id = nextAccountTask
         nextAccountTask += 1
         accountTasks[id] = Task { [weak self] in
@@ -644,6 +646,13 @@ public final class RefreshController {
         state.openedDiffs = []
         state.readingSince = []
         state.changesSince = [:]
+        state.readingCommits = [:]
+        state.commitChanges = [:]
+        state.checkAnnotations = [:]
+        state.reviewFacts = [:]
+        state.lineOrigins = [:]
+        state.diffImages = [:]
+        annotatedChecks = [:]
         state.approval = .idle
         state.merging = .idle
         state.itemWork = [:]
@@ -832,6 +841,7 @@ public final class RefreshController {
             await visitAgain(service)
             guard !Task.isCancelled else { return }
             forgetWhatMovedOn()
+            rereadAnnotations()
             state.listUnread = fetched.unread
             state.listFailures = fetched.failures
             // These rows are GitHub's own account, so whatever it says
@@ -2178,6 +2188,7 @@ public final class RefreshController {
             return
         }
         state.readingSince.insert(opened.pullRequestID)
+        state.readingCommits[opened.pullRequestID] = nil
         // One that failed is asked for again; the rest stands.
         switch state.changesSince[span] {
         case .failed, nil: break
@@ -2217,6 +2228,7 @@ public final class RefreshController {
     public func open(_ diff: OpenedDiff) {
         carryDraft(for: diff.pullRequestID, to: diff.commit, files: diff.files)
         state.openDiff(diff)
+        loadAround(diff)
     }
 
     /// Makes a comment for the conversation out of a remark that has no
@@ -3397,9 +3409,30 @@ public final class RefreshController {
     /// This is a write that also empties the thread from the GitHub web inbox,
     /// so it runs only from an explicit button press.
     public func markRead(_ item: NotificationItem) async {
+        await putAway(item, saying: "mark as read") { try await $0.markRead(threadID: item.id) }
+    }
+
+    /// Files a thread away: gone from GitHub's inbox as well, until
+    /// something new happens in it.
+    public func markDone(_ item: NotificationItem) async {
+        await putAway(item, saying: "mark as done") { try await $0.markDone(threadID: item.id) }
+    }
+
+    /// Stops hearing about a thread, and files it away.
+    public func unsubscribe(_ item: NotificationItem) async {
+        await putAway(item, saying: "unsubscribe") {
+            try await $0.unsubscribe(threadID: item.id)
+            try await $0.markDone(threadID: item.id)
+        }
+    }
+
+    private func putAway(
+        _ item: NotificationItem, saying what: String,
+        _ request: @Sendable (GitHubService) async throws -> Void
+    ) async {
         guard let service else { return }
         do {
-            try await service.markRead(threadID: item.id)
+            try await request(service)
             state.notifications.removeAll { $0.id == item.id }
             state.previews[item.id] = nil
             state.notificationThreads[item.id] = nil
@@ -3411,9 +3444,9 @@ public final class RefreshController {
                 state.inspectedNotificationID = nil
             }
         } catch let error as GitHubError {
-            state.loadState = .failed("Could not mark as read: \(error.localizedDescription)")
+            state.loadState = .failed("Could not \(what): \(error.localizedDescription)")
         } catch {
-            state.loadState = .failed("Could not mark as read: \(error.localizedDescription)")
+            state.loadState = .failed("Could not \(what): \(error.localizedDescription)")
         }
     }
 

@@ -11,6 +11,8 @@ public enum ListSort: String, CaseIterable, Codable, Sendable {
     case type
     /// Longest since the review was asked of you, first.
     case waiting
+    /// The least to read, first.
+    case size
 
     public var label: String {
         switch self {
@@ -18,6 +20,7 @@ public enum ListSort: String, CaseIterable, Codable, Sendable {
         case .created: "Date opened"
         case .type: "Type"
         case .waiting: "Waiting longest"
+        case .size: "Smallest first"
         }
     }
 
@@ -27,6 +30,7 @@ public enum ListSort: String, CaseIterable, Codable, Sendable {
         case .created: "calendar"
         case .type: "tag"
         case .waiting: "hourglass"
+        case .size: "plusminus"
         }
     }
 
@@ -71,7 +75,7 @@ public enum ListContent: String, CaseIterable, Codable, Sendable {
     /// The orders this kind can be put in. Only issues carry a type.
     public var sorts: [ListSort] {
         switch self {
-        case .pullRequests: [.updated, .created, .waiting]
+        case .pullRequests: [.updated, .created, .waiting, .size]
         // An issue is not requested of anyone, so it never waits on you.
         case .issues: [.updated, .created, .type]
         }

@@ -128,6 +128,9 @@ public enum PullRequestQuery {
     # still costs one point.
     headRefOid
     viewerDidAuthor
+    additions
+    deletions
+    changedFiles
     viewerLatestReview { state submittedAt commit { oid } }
     autoMergeRequest { enabledAt }
     repository { nameWithOwner }

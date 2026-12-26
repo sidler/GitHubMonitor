@@ -92,6 +92,14 @@ struct CommentBody: View {
     private var key: String { "edit.\(comment.id)" }
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            words
+            ReactionBar(comment: comment, writing: writing)
+        }
+    }
+
+    @ViewBuilder
+    private var words: some View {
         if let writing, comment.editing != nil {
             if writing.state.unsentReplies[key] != nil {
                 WritingBox(
@@ -129,6 +137,69 @@ struct CommentBody: View {
         } else {
             MarkdownText(source: comment.body, overflowNote: overflowNote)
         }
+    }
+}
+
+/// The reactions under a comment, and a way to leave one.
+///
+/// One press, and one more takes it back: a thumb is the whole answer to
+/// many a remark, and it notifies nobody.
+struct ReactionBar: View {
+    let comment: IssueComment
+    /// Nil leaves them to be read.
+    let writing: ConversationWriting?
+
+    private var canReact: Bool { writing != nil && comment.canReact }
+
+    var body: some View {
+        if canReact || !comment.reactions.isEmpty {
+            HStack(spacing: 4) {
+                ForEach(comment.reactions, id: \.kind) { chip($0) }
+                if canReact {
+                    Menu {
+                        ForEach(Reaction.Kind.allCases, id: \.self) { kind in
+                            Button("\(kind.emoji) \(kind.label)") {
+                                writing?.controller.react(kind, to: comment)
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "face.smiling")
+                    }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .help("React to this")
+                    .accessibilityLabel("Add a reaction")
+                }
+                if let work = writing?.state.itemWork[comment.id], !work.isWorking,
+                    writing?.state.unsentReplies["edit.\(comment.id)"] == nil
+                {
+                    WorkNote(work: work)
+                }
+            }
+            .font(.caption)
+        }
+    }
+
+    private func chip(_ reaction: Reaction) -> some View {
+        Button { writing?.controller.react(reaction.kind, to: comment) } label: {
+            HStack(spacing: 3) {
+                Text(verbatim: reaction.kind.emoji)
+                Text(verbatim: "\(reaction.count)").monospacedDigit()
+            }
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .foregroundStyle(reaction.isMine ? Ink.blue : Ink.secondary)
+            .background(
+                reaction.isMine ? Ink.wash(.blue, 0.15) : Color(nsColor: .quaternaryLabelColor).opacity(0.35),
+                in: Capsule()
+            )
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .disabled(!canReact)
+        .help(reaction.kind.label + (reaction.isMine ? ", yours among them" : ""))
+        .accessibilityLabel("\(reaction.kind.label), \(reaction.count)")
     }
 }
 

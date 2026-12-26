@@ -29,6 +29,7 @@ public enum CommitQuery {
                 messageHeadline
                 committedDate
                 commitUrl
+                parents(first: 2) { nodes { oid } }
                 author { name user { login avatarUrl } }
                 statusCheckRollup { state }
               }
@@ -64,6 +65,7 @@ public enum CommitQuery {
 
                 let author = commit["author"] as? [String: Any] ?? [:]
                 let user = author["user"] as? [String: Any]
+                let parents = (commit["parents"] as? [String: Any])?["nodes"] as? [[String: Any]] ?? []
                 return PullRequestCommit(
                     oid: oid,
                     abbreviated: commit["abbreviatedOid"] as? String,
@@ -79,7 +81,9 @@ public enum CommitQuery {
                         from: commit["committedDate"] as? String, fallback: .distantPast
                     ),
                     checks: status(of: commit),
-                    url: (commit["commitUrl"] as? String).flatMap(URL.init(string:))
+                    url: (commit["commitUrl"] as? String).flatMap(URL.init(string:)),
+                    parent: parents.first?["oid"] as? String,
+                    isMerge: parents.count > 1
                 )
             }
             .reversed()
