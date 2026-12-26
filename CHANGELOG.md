@@ -10,6 +10,8 @@ What changed in each released version. The app shows this file itself, under
   note or delete.
 - **Discard a review** — everything written and not sent goes with one press
   on the conversation page.
+- **Only what is new since your review** — a pull request pushed to after you
+  reviewed it can be narrowed to those changes, and widened again.
 - **Full review knows what was already said** — it reads the open and settled
   conversations and your unsent remarks, repeats none of them, and says which
   open points the code now answers.

@@ -149,7 +149,7 @@ public struct PullRequestItem: Identifiable, Hashable, Sendable, ListedItem {
             createdAt: createdAt, updatedAt: updatedAt,
             reviewDecision: reviewDecision, checks: checks, mergeStatus: mergeStatus,
             headCommit: headCommit, viewerDidAuthor: viewerDidAuthor,
-            viewerReview: ViewerReview(state: .approved, submittedAt: moment),
+            viewerReview: ViewerReview(state: .approved, submittedAt: moment, commit: headCommit),
             isAutoMergeArmed: isAutoMergeArmed,
             reviewRequestedAt: reviewRequestedAt,
             reviews: reviews.countingApproval(replacing: viewerReview?.state),
@@ -384,9 +384,13 @@ public struct ViewerReview: Hashable, Sendable {
     public let state: ReviewState
     public let submittedAt: Date?
 
-    public init(state: ReviewState, submittedAt: Date?) {
+    /// The commit it was given on, for telling what is new since.
+    public let commit: String?
+
+    public init(state: ReviewState, submittedAt: Date?, commit: String? = nil) {
         self.state = state
         self.submittedAt = submittedAt
+        self.commit = commit
     }
 }
 

@@ -695,6 +695,21 @@ public struct GitHubService: Sendable {
         return ChangedFilesQuery.ordered(files)
     }
 
+    /// What was pushed over a span, within the files of a pull request.
+    public func changes(over span: ReviewSpan, within files: [ChangedFile]) async throws -> SpanChanges {
+        guard let url = CompareQuery.url(span) else {
+            throw GitHubError.decoding("not a repository this app can read")
+        }
+        do {
+            let (data, _) = try await client.get(url)
+            return try CompareQuery.changes(from: data, within: files)
+        } catch GitHubError.http(status: 404, message: _) {
+            // The commit reviewed has been cleaned away, which only happens
+            // to one no branch holds any more.
+            return .rewritten
+        }
+    }
+
     public func thread(at subjectURL: URL) async throws -> IssueDetail {
         guard let subject = ThreadQuery.subject(from: subjectURL) else {
             throw GitHubError.decoding("not a conversation this app can read")

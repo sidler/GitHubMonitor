@@ -475,6 +475,12 @@ public final class AppState {
     /// views of one unsent draft, which is two truths about one thing.
     public var openedDiffs: [OpenedDiff] = []
 
+    /// The reviews narrowed to what changed since the reader's last one.
+    public var readingSince: Set<String> = []
+    /// What changed over a span of commits. Kept for as long as the app
+    /// runs: two commits never come to differ by something else.
+    public var changesSince: [ReviewSpan: SpanChanges] = [:]
+
     /// Whether any diff is open at all.
     public var isReadingADiff: Bool { !openedDiffs.isEmpty }
 
@@ -495,6 +501,7 @@ public final class AppState {
 
     public func closeDiff(_ pullRequestID: String) {
         openedDiffs.removeAll { $0.pullRequestID == pullRequestID }
+        readingSince.remove(pullRequestID)
     }
 
     /// What is left of GitHub's two hourly allowances, as last reported.

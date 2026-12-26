@@ -642,6 +642,8 @@ public final class RefreshController {
         // and its conversations, and those may not stand after a sign-out.
         // Whatever was written and not sent stays on disk.
         state.openedDiffs = []
+        state.readingSince = []
+        state.changesSince = [:]
         state.approval = .idle
         state.merging = .idle
         state.itemWork = [:]
@@ -2165,6 +2167,36 @@ public final class RefreshController {
     ) -> RemarkedCode? {
         files.first { $0.path == path }?.patch.flatMap {
             RemarkAnchoring.code(at: lines, side: side, in: $0)
+        }
+    }
+
+    /// Narrows a review to what changed since the last one, or shows all
+    /// of it again.
+    public func readSince(_ span: ReviewSpan?, in opened: OpenedDiff) {
+        guard let span else {
+            state.readingSince.remove(opened.pullRequestID)
+            return
+        }
+        state.readingSince.insert(opened.pullRequestID)
+        // One that failed is asked for again; the rest stands.
+        switch state.changesSince[span] {
+        case .failed, nil: break
+        default: return
+        }
+        guard let service else {
+            state.changesSince[span] = .failed(GitHubError.noToken.localizedDescription)
+            return
+        }
+        state.changesSince[span] = .loading
+        accountTask { [weak self] in
+            do {
+                let changes = try await service.changes(over: span, within: opened.files)
+                guard let self, !Task.isCancelled else { return }
+                state.changesSince[span] = changes
+            } catch {
+                guard let self, !Task.isCancelled else { return }
+                state.changesSince[span] = .failed(error.localizedDescription)
+            }
         }
     }
 

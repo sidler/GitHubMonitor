@@ -448,10 +448,25 @@ public final class MainWindowController: NSObject, NSWindowDelegate, NSToolbarDe
         )
     }
 
+    /// The choice between the whole diff and what is new in it. Nil where
+    /// there is no earlier review, or nothing has been pushed since.
+    private func sinceReview(of item: PullRequestItem, in opened: OpenedDiff) -> SinceReview? {
+        guard let review = item.viewerReview, !item.viewerDidAuthor,
+            let span = ReviewSpan(since: review, in: item.repository, at: opened.commit)
+        else { return nil }
+        let isOn = state.readingSince.contains(item.id)
+        return SinceReview(
+            reviewedAt: review.submittedAt,
+            changes: isOn ? state.changesSince[span] ?? .loading : nil,
+            choose: { [controller] on in controller.readSince(on ? span : nil, in: opened) }
+        )
+    }
+
     private func overlayContent(_ opened: OpenedDiff) -> DiffOverlay {
         let item = state.pullRequest(withID: opened.pullRequestID)
+        let since = item.flatMap { sinceReview(of: $0, in: opened) }
         return DiffOverlay(
-            files: opened.files,
+            files: since?.changes?.files ?? opened.files,
             pullRequest: opened.url,
             pullRequestID: opened.pullRequestID,
             startingPath: opened.path,
@@ -609,6 +624,8 @@ public final class MainWindowController: NSObject, NSWindowDelegate, NSToolbarDe
                     )
                 }
             },
+            allFiles: opened.files,
+            since: since,
             conversationWriting: item.map { item in
                 ConversationWriting(
                     state: state, controller: controller, repository: item.repository
@@ -1050,6 +1067,8 @@ public final class MainWindowController: NSObject, NSWindowDelegate, NSToolbarDe
             // rebuilt when they do. The same goes for a file fetched to
             // fill the gaps between its hunks.
             _ = state.reviewThreads
+            _ = state.readingSince
+            _ = state.changesSince
             _ = state.fileContents
             _ = state.fileContentsInFlight
             // Puts a chip among the toolbar's controls, which changes how
