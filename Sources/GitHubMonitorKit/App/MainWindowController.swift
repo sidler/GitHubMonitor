@@ -120,6 +120,60 @@ public final class MainWindowController: NSObject, NSWindowDelegate, NSToolbarDe
         }
     }
 
+    /// Goes to what a notification was about.
+    ///
+    /// What it was about may have left the lists by the time it is clicked
+    /// -- merged, answered, read elsewhere. The window then opens on what
+    /// there is rather than nothing happening at all.
+    func open(_ target: NewsTarget) {
+        switch target {
+        case .review(let id):
+            guard state.pullRequest(withID: id) != nil else { return show() }
+            openReview(of: id)
+        case .pullRequest(let id):
+            if let item = state.pullRequest(withID: id) {
+                select(listHolding: { self.state.listPullRequests[$0.id]?.contains(item) == true })
+                controller.inspect(item)
+            }
+            show()
+        case .issue(let id):
+            if let item = state.allIssues.first(where: { $0.id == id }) {
+                select(listHolding: { self.state.listIssues[$0.id]?.contains(item) == true })
+                controller.inspect(item)
+            }
+            show()
+        case .mention(let id):
+            show(selecting: .mentions)
+            if let item = state.visibleNotifications.first(where: { $0.id == id }) {
+                controller.inspect(item)
+            }
+        case .window:
+            show()
+        }
+    }
+
+    /// Opens a review by itself, without the list window in front of it.
+    ///
+    /// The list window is still built where there is none yet: it is what
+    /// watches the state and puts the reviews up. It is not shown.
+    func openReview(of id: String) {
+        if window == nil { makeWindow() }
+        if state.openedDiff(for: id) != nil {
+            reviewWindows.raise(id)
+        } else {
+            controller.openReviews(for: [id])
+        }
+    }
+
+    /// Selects a list in the sidebar that has what is about to be shown.
+    private func select(listHolding holds: (SavedList) -> Bool) {
+        if let current = state.selectedList, holds(current) { return }
+        let shown = state.lists.first {
+            state.settings.listVisibility.isShown($0.id, in: .window) && holds($0)
+        }
+        if let shown { state.sidebarSelection = .list(id: shown.id, repository: nil) }
+    }
+
     // MARK: - Construction
 
     private func makeWindow() {

@@ -5,6 +5,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItemController: StatusItemController?
     private var mainWindowController: MainWindowController?
     private var refreshController: RefreshController?
+    /// Held here because the notification centre does not hold it.
+    private var notificationResponder: NotificationResponder?
     private let state = AppState(settings: Settings())
 
     public override init() {
@@ -60,6 +62,12 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             controller: refresh,
             openMainWindow: { windowController.show() }
         )
+
+        let responder = NotificationResponder { [weak windowController] target in
+            windowController?.open(target)
+        }
+        notificationResponder = responder
+        Notifier.deliver(to: responder)
 
         // A real menu, so the standard shortcuts are where macOS expects
         // them and text fields get working copy and paste.
@@ -229,7 +237,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
                         let file = files.first { $0.path.contains(wanted) }
                             ?? files.first { $0.path == here }
                             ?? files[0]
-                        controller.open(OpenedDiff(
+                        refresh.open(OpenedDiff(
                             pullRequestID: id, path: file.path, files: files,
                             url: item.url, commit: item.headCommit
                         ))

@@ -610,6 +610,7 @@ public final class RefreshController {
         fullReviewTasks = [:]
         state.fullReviews = [:]
         approvedByViewer = [:]
+        newsWatch = NewsWatch()
         lastModified = nil
         lastNotificationScope = nil
 
@@ -717,14 +718,16 @@ public final class RefreshController {
 
     /// The searches this refresh runs.
     ///
-    /// Only the lists that are shown somewhere: one that appears in neither
-    /// the menu bar, the popover nor the window is a list nobody is looking
-    /// at, and every search costs a request. Switching one back on triggers
+    /// Only the lists that are shown somewhere or that speak up: one that
+    /// appears in neither the menu bar, the popover nor the window is a list
+    /// nobody is looking at, and every search costs a request. Switching one back on triggers
     /// a refresh, so it fills in at once rather than at the next tick.
     private func searches() -> [ListSearch] {
         state.settings.savedLists
             .filter {
-                $0.isRunnable && state.settings.listVisibility.isShownAnywhere($0.id)
+                $0.isRunnable
+                    && (state.settings.listVisibility.isShownAnywhere($0.id)
+                        || state.settings.notifiedLists.contains($0.id))
             }
             .flatMap {
                 ListQuery.searches(
@@ -879,6 +882,7 @@ public final class RefreshController {
                 prefetchPreviews()
             }
 
+            Notifier.post(news(from: wanted))
             state.loadState = .loaded(.now)
         } catch let error as GitHubError {
             // Not when it was called off: signing out cancels this and then
@@ -892,6 +896,29 @@ public final class RefreshController {
             guard !Task.isCancelled else { return }
             state.loadState = .failed(error.localizedDescription)
         }
+    }
+
+    /// What happened since the last refresh, in the lists that speak up.
+    private var newsWatch = NewsWatch()
+
+    private func news(from searches: [ListSearch]) -> [News] {
+        let asked = Set(searches.map(\.listID))
+        let answered = state.settings.savedLists.filter {
+            asked.contains($0.id) && state.listFailures[$0.id] == nil
+        }
+        return newsWatch.look(
+            at: answered.map { list in
+                NewsWatch.Snapshot(
+                    list: list,
+                    pullRequests: list.content == .pullRequests ? state.pullRequests(in: list) : [],
+                    issues: list.content == .issues ? state.issues(in: list) : [],
+                    isCutShort: state.unshown(in: list) > 0
+                )
+            },
+            mentions: state.visibleNotifications,
+            filters: state.settings.repositoryFilters,
+            watched: state.settings.notifiedLists
+        )
     }
 
     // MARK: - Trends

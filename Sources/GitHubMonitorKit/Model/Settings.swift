@@ -306,6 +306,13 @@ public final class Settings {
         didSet { store.set(listVisibility.storedKeys, forKey: Key.hiddenLists) }
     }
 
+    /// The lists, and the mentions, that speak up when something happens
+    /// in them. None until somebody asks: an app that starts sending
+    /// notifications by itself is one that gets switched off whole.
+    public var notifiedLists: Set<String> {
+        didSet { store.set(notifiedLists.sorted(), forKey: Key.notifiedLists) }
+    }
+
     /// Notification reasons that count towards the mention badge.
     public var notificationReasons: Set<NotificationReason> {
         didSet {
@@ -488,6 +495,7 @@ public final class Settings {
         } else {
             notificationReasons = [.mention, .teamMention]
         }
+        notifiedLists = Set(store.stringArray(forKey: Key.notifiedLists) ?? [])
         listVisibility = ListVisibility(
             storedKeys: store.stringArray(forKey: Key.hiddenLists) ?? []
         )
@@ -603,6 +611,7 @@ public final class Settings {
         static let firstPassBrief = "firstPassBrief"
         static let firstPassCheckouts = "firstPassCheckouts"
         static let fullReviewBrief = "fullReviewBrief"
+        static let notifiedLists = "notifiedLists"
         static let repositoryBriefs = "repositoryBriefs"
         static let fullReviewRoot = "fullReviewRoot"
         static let fullReviewVoice = "fullReviewVoice"

@@ -15,6 +15,9 @@ What changed in each released version. The app shows this file itself, under
   open points the code now answers.
 - **A brief per repository** — what to add to the full review's brief in one
   repository, under Settings → Full Review.
+- **Notifications** — switch them on per list under Settings → Lists: new
+  review requests and mentions, and reviews and failed checks on your own pull
+  requests. A click opens what it is about.
 
 ## 2.19.2
 
