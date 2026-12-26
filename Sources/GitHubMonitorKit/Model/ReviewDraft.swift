@@ -160,6 +160,9 @@ public struct ReviewDraft: Hashable, Sendable, Codable {
     /// More comments for the conversation, one finding each. See
     /// `DraftNote`.
     public var notes: [DraftNote]
+    /// The summary a full review last put into `body`, so that reading the
+    /// pull request again replaces it instead of adding a second one.
+    public var suggestedSummary: String?
 
     public init(
         schema: Int = ReviewDraft.currentSchema,
@@ -192,6 +195,22 @@ public struct ReviewDraft: Hashable, Sendable, Codable {
         body = try values.decodeIfPresent(String.self, forKey: .body) ?? ""
         conversation = try values.decodeIfPresent(String.self, forKey: .conversation) ?? ""
         notes = try values.decodeIfPresent([DraftNote].self, forKey: .notes) ?? []
+        suggestedSummary = try values.decodeIfPresent(String.self, forKey: .suggestedSummary)
+    }
+
+    /// Puts a full review's summary into the review's own words.
+    ///
+    /// Beside whatever somebody wrote themselves, and in place of the last
+    /// one where it still stands as it was proposed. One that has been
+    /// edited is theirs by now and is kept.
+    public mutating func propose(summary: String) {
+        let mine = Self.written(body)
+        if let last = suggestedSummary, let there = mine.range(of: last) {
+            body = mine.replacingCharacters(in: there, with: summary)
+        } else {
+            body = mine.isEmpty ? summary : mine + "\n\n" + summary
+        }
+        suggestedSummary = summary
     }
 
     /// Nothing written anywhere. A review that is only a sentence about

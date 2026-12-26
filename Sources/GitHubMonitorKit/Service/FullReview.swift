@@ -227,20 +227,27 @@ public enum FullReview {
         return parts.joined(separator: "\n")
     }
 
-    /// The brief, then the reviewer's own voice where one has been
-    /// learned, then the ticket, then the fixed shape, then the diff.
+    /// The brief, what is added to it for this repository, then the
+    /// reviewer's own voice where one has been learned, then the ticket,
+    /// then the fixed shape, then what was already said, then the diff.
     ///
     /// The voice after the brief, and saying so: what somebody writes
     /// into the brief today outranks what their old reviews suggest.
     static func prompt(
         for files: [ChangedFile], brief: String = defaultBrief, voice: String = "",
-        tickets: [LinkedSummary] = []
+        repositoryBrief: String = "", tickets: [LinkedSummary] = [],
+        discussion: ReviewDiscussion = ReviewDiscussion()
     ) -> String {
         let asked = brief.trimmingCharacters(in: .whitespacesAndNewlines)
         var parts = [asked.isEmpty ? defaultBrief : asked, ""]
+        let here = repositoryBrief.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !here.isEmpty {
+            parts += ["For this repository in particular:", "", here, ""]
+        }
         if let voice = VoiceProfile.addendum(voice) { parts += [voice, ""] }
         parts += [requirements(tickets), ""]
         parts += [shape, ""]
+        if let said = discussion.written() { parts += [said, ""] }
         parts += ClaudeCode.patches(of: files)
         return parts.joined(separator: "\n")
     }
@@ -311,7 +318,8 @@ public enum FullReview {
     /// button's Stop does.
     public static func run(
         on files: [ChangedFile], in tree: URL, brief: String = defaultBrief,
-        voice: String = "", tickets: [LinkedSummary] = [],
+        voice: String = "", repositoryBrief: String = "", tickets: [LinkedSummary] = [],
+        discussion: ReviewDiscussion = ReviewDiscussion(),
         onActivity: @escaping @Sendable (ReviewActivity) -> Void = { _ in }
     ) async throws -> Outcome {
         guard let executable = ClaudeCode.executable() else { throw ClaudeCode.Failure.notInstalled }
@@ -329,7 +337,12 @@ public enum FullReview {
                 "--disable-slash-commands",
             ],
             in: tree,
-            input: Data(prompt(for: files, brief: brief, voice: voice, tickets: tickets).utf8),
+            input: Data(
+                prompt(
+                    for: files, brief: brief, voice: voice, repositoryBrief: repositoryBrief,
+                    tickets: tickets, discussion: discussion
+                ).utf8
+            ),
             onLine: { line in
                 for activity in activities(in: line, under: tree) { onActivity(activity) }
             }

@@ -10,6 +10,11 @@ What changed in each released version. The app shows this file itself, under
   note or delete.
 - **Discard a review** — everything written and not sent goes with one press
   on the conversation page.
+- **Full review knows what was already said** — it reads the open and settled
+  conversations and your unsent remarks, repeats none of them, and says which
+  open points the code now answers.
+- **A brief per repository** — what to add to the full review's brief in one
+  repository, under Settings → Full Review.
 
 ## 2.19.2
 

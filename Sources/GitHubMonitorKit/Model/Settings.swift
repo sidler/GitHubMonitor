@@ -401,6 +401,11 @@ public final class Settings {
         didSet { store.set(fullReviewBrief, forKey: Key.fullReviewBrief) }
     }
 
+    /// What a full review is told besides, by "owner/name".
+    public var repositoryBriefs: [String: String] {
+        didSet { store.set(repositoryBriefs, forKey: Key.repositoryBriefs) }
+    }
+
     /// How the reviewer writes, learned from their own reviews and added
     /// to a full review's prompt after the brief. Empty means none: the
     /// brief alone is used. See `VoiceProfile`.
@@ -431,6 +436,7 @@ public final class Settings {
     public init(store: UserDefaults = .standard) {
         self.store = store
         fullReviewBrief = store.string(forKey: Key.fullReviewBrief) ?? FullReview.defaultBrief
+        repositoryBriefs = store.dictionary(forKey: Key.repositoryBriefs) as? [String: String] ?? [:]
         fullReviewRoot = store.string(forKey: Key.fullReviewRoot) ?? ""
         fullReviewVoice = store.string(forKey: Key.fullReviewVoice) ?? ""
         fullReviewVoiceLearned = store.object(forKey: Key.fullReviewVoiceLearned) as? Date
@@ -597,6 +603,7 @@ public final class Settings {
         static let firstPassBrief = "firstPassBrief"
         static let firstPassCheckouts = "firstPassCheckouts"
         static let fullReviewBrief = "fullReviewBrief"
+        static let repositoryBriefs = "repositoryBriefs"
         static let fullReviewRoot = "fullReviewRoot"
         static let fullReviewVoice = "fullReviewVoice"
         static let fullReviewVoiceLearned = "fullReviewVoiceLearned"

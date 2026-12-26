@@ -2130,6 +2130,9 @@ public final class RefreshController {
         let root = RepositoryClones.root(from: state.settings.fullReviewRoot)
         let brief = state.settings.fullReviewBrief
         let voice = state.settings.fullReviewVoice
+        let repositoryBrief = RepositoryBriefs.brief(
+            for: item.repository, in: state.settings.repositoryBriefs
+        )
         let token = token
         let id = item.id
         // The tickets the pull request says it resolves: the number its
@@ -2167,6 +2170,7 @@ public final class RefreshController {
                         unread: wanted.filter { !read.contains($0) }.map(\.id)
                     )
                 }
+                let discussion = await self?.discussion(of: item) ?? ReviewDiscussion()
                 try Task.checkCancellation()
                 let prepared = try await RepositoryClones.prepare(
                     repository: item.repository, number: item.number, commit: commit,
@@ -2176,8 +2180,9 @@ public final class RefreshController {
                 try Task.checkCancellation()
                 self?.update(id) { $0.begin(.reading) }
                 let outcome = try await FullReview.run(
-                    on: files, in: prepared, brief: brief, voice: voice, tickets: tickets,
-                    onActivity: saw
+                    on: files, in: prepared, brief: brief, voice: voice,
+                    repositoryBrief: repositoryBrief, tickets: tickets,
+                    discussion: discussion, onActivity: saw
                 )
                 try Task.checkCancellation()
                 self?.land(outcome, on: item, commit: commit, files: files)
@@ -2247,6 +2252,33 @@ public final class RefreshController {
             }
         }
         return known()
+    }
+
+    /// What has been said about the pull request so far, sent and unsent.
+    ///
+    /// Asked for afresh: a second reading is started because something was
+    /// answered or pushed, and what was fetched with the diff may be from
+    /// before that. Where GitHub does not answer, what is already here has
+    /// to do -- a review that knows less is still worth having.
+    private func discussion(of item: PullRequestItem) async -> ReviewDiscussion {
+        if let service {
+            if let fresh = try? await service.reviewThreads(pullRequestID: item.id) {
+                state.reviewThreads[item.id] = fresh.threads
+            }
+            if let fresh = try? await service.pullRequestDetail(id: item.id) {
+                state.pullRequestDetails[item.id] = .loaded(fresh)
+                applyOwnApprovals()
+            }
+        }
+        var said = ReviewDiscussion(
+            threads: state.reviewThreads[item.id] ?? [], draft: state.reviewDrafts[item.id]
+        )
+        if case .loaded(let detail) = state.pullRequestDetails[item.id] {
+            said.description = detail.body
+            said.summaries = detail.summaries
+            said.comments = detail.comments
+        }
+        return said
     }
 
     /// Changes a run that is still going. A late word from git or Claude
@@ -2333,10 +2365,7 @@ public final class RefreshController {
         }
         if outcome.summary != nil || !outcome.notes.isEmpty {
             change(item) { draft in
-                if let summary = outcome.summary {
-                    let mine = draft.body.trimmingCharacters(in: .whitespacesAndNewlines)
-                    draft.body = mine.isEmpty ? summary : mine + "\n\n" + summary
-                }
+                if let summary = outcome.summary { draft.propose(summary: summary) }
                 draft.notes += outcome.notes.map {
                     DraftNote(
                         body: FullReview.written($0, repository: item.repository, commit: commit),
