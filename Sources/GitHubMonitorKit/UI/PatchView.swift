@@ -999,7 +999,6 @@ struct DiffOverlay: View {
             .onChange(of: find.jumpRequest) {
                 if let hit = find.current { show(hit, with: reader) }
             }
-            }
             .onChange(of: stop.request) {
                 guard let hit = stop.hit else { return }
                 // Back from a file of the checkout: the diff has to be
@@ -1007,6 +1006,7 @@ struct DiffOverlay: View {
                 let returning = browser.viewing != nil
                 browser.viewing = nil
                 land(on: hit, with: reader, arriving: returning)
+            }
             }
             .environment(\.diffFind, find.marks)
             .environment(\.conversationWriting, conversationWriting)
