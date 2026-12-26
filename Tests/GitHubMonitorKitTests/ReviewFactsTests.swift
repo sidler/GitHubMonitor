@@ -192,3 +192,18 @@ struct ReactionTests {
         #expect(Reaction.after([eyes], setting: .eyes, to: false) == [eyes])
     }
 }
+
+@Suite("Remarks on a whole file")
+@MainActor
+struct AboutFileTests {
+    @Test("One has no line in the patch, whatever number comes with it")
+    func placed() throws {
+        let node: [String: Any] = [
+            "id": "T1", "path": "a", "line": 1, "diffSide": "RIGHT", "subjectType": "FILE",
+            "comments": ["nodes": [["id": "C1", "body": "split this up", "createdAt": "2026-10-16T08:00:00Z"]]],
+        ]
+        let thread = try #require(ReviewThreadsQuery.thread(from: node))
+        #expect(thread.isAboutFile)
+        #expect(ReviewThreadPlacement.placed([thread], in: "a", patch: "@@ -1 +1 @@\n-x\n+y").isEmpty)
+    }
+}

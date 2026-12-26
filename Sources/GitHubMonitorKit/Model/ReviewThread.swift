@@ -223,7 +223,7 @@ public enum ReviewThreadPlacement {
     /// their own few lines of code to say what that line held.
     public static func placed(_ threads: [ReviewThread], in path: String) -> [ReviewThread] {
         threads
-            .filter { $0.path == path && $0.isPlaceable }
+            .filter { $0.path == path && $0.isPlaceable && !$0.isAboutFile }
             .sorted {
                 $0.isResolved == $1.isResolved
                     ? ($0.anchorLine ?? 0, $0.id) < ($1.anchorLine ?? 0, $1.id)

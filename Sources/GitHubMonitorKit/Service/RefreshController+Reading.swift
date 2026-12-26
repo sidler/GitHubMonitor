@@ -88,6 +88,8 @@ extension RefreshController {
     /// Reads them again where the checks of an open review have moved on.
     func rereadAnnotations() {
         for diff in state.openedDiffs {
+            // Dropped where somebody has pushed, and still offered here.
+            loadCommits(for: diff.pullRequestID)
             guard let item = state.pullRequest(withID: diff.pullRequestID),
                 annotatedChecks[item.id] != item.checks || item.checks == .pending
             else { continue }

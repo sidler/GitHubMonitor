@@ -1231,7 +1231,11 @@ struct DiffOverlay: View {
             .onChange(of: place.wanted) { _, destination in
                 // Let go of it once the scroll has been asked for, so the
                 // hold does not outlive the jump.
-                guard destination != nil else { return }
+                guard let destination else { return }
+                // At the top of that file now, wherever the mouse rests.
+                if pointer.landing?.path != destination {
+                    pointer.arrived(at: DiffLanding(path: destination))
+                }
                 Task { @MainActor in place.wanted = nil }
             }
         }

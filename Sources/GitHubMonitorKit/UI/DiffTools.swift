@@ -45,6 +45,7 @@ final class DiffPointer: ObservableObject {
     /// A jump arrived.
     func arrived(at landing: DiffLanding) {
         self.landing = landing
+        under = nil
         parked = NSEvent.mouseLocation
     }
 
