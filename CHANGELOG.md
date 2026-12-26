@@ -30,6 +30,9 @@ What changed in each released version. The app shows this file itself, under
   `githubmonitor://open?url=` do it from outside.
 - **Not now** — right-click a pull request to put it off until tomorrow, next
   week or the next push; a line under the list says how many are waiting.
+- **Through a review by keyboard** — ⌃⌘↓ and ⌃⌘↑ go to the next open
+  conversation, ⌃⌘→ to the next unviewed file, and ⌃⌘V ticks a file and moves
+  on.
 
 ## 2.19.2
 

@@ -26,6 +26,7 @@ struct AppMenuTests {
             diffLayout: { .unified }, setDiffLayout: { _ in },
             diffPaging: { .scroll }, setDiffPaging: { _ in },
             stepDiffFile: { _ in }, canStepDiffFile: { true },
+            jumpInDiff: { _ in }, canJumpInDiff: { true },
             openPullRequest: {}, reviewSelection: {}, selectedForReview: { 0 }
         )
     }
@@ -93,6 +94,7 @@ struct ReviewSelectionMenuTests {
             diffLayout: { .unified }, setDiffLayout: { _ in },
             diffPaging: { .scroll }, setDiffPaging: { _ in },
             stepDiffFile: { _ in }, canStepDiffFile: { true },
+            jumpInDiff: { _ in }, canJumpInDiff: { true },
             openPullRequest: {}, reviewSelection: {}, selectedForReview: { selected }
         )
         return main.items.first { $0.submenu?.title == "File" }?.submenu?.items ?? []
@@ -212,6 +214,7 @@ struct ChangelogMenuTests {
             diffLayout: { .unified }, setDiffLayout: { _ in },
             diffPaging: { .scroll }, setDiffPaging: { _ in },
             stepDiffFile: { _ in }, canStepDiffFile: { true },
+            jumpInDiff: { _ in }, canJumpInDiff: { true },
             openPullRequest: {}, reviewSelection: {}, selectedForReview: { 0 }
         )
         return (main.items.first?.submenu?.items ?? [])

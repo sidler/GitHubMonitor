@@ -121,6 +121,7 @@ struct DiffOverlay: View {
     @StateObject private var asked = AskedEvent()
     @StateObject private var find = DiffFind()
     @StateObject private var browser = RepositoryBrowser()
+    @StateObject private var stop = DiffStop()
 
     var body: some View {
         // The whole of whatever holds this, edge to edge. It used to be a
@@ -150,6 +151,12 @@ struct DiffOverlay: View {
             // Useful in both ways of reading: paging draws the next file,
             // scrolling jumps to it.
             if let next { go(to: next) }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .diffJump)) { note in
+            guard note.userInfo?["pullRequest"] as? String == pullRequestID,
+                let jump = (note.userInfo?["jump"] as? String).flatMap(DiffJump.init(rawValue:))
+            else { return }
+            follow(jump)
         }
         .onChange(of: paging) {
             // Both ways, and the second one is not decoration: going
@@ -181,6 +188,31 @@ struct DiffOverlay: View {
         .onChange(of: draft?.comments) { if !browsing { find.search(searchFiles, fresh: false) } }
         .task(id: browser.showsAll) {
             if browser.showsAll, let checkout { await browser.check(checkout, diff: files) }
+        }
+    }
+
+    /// Goes to the next thing still open, or says that there is none.
+    private func follow(_ jump: DiffJump) {
+        switch jump {
+        case .nextConversation, .previousConversation:
+            guard let next = DiffJumps.conversation(
+                jump == .nextConversation ? 1 : -1, from: stop.last, at: place.path,
+                in: DiffSearch.conversations(in: searchFiles), files: files
+            ) else { return NSSound.beep() }
+            stop.go(to: next)
+        case .nextUnviewed, .viewedAndNext:
+            guard let viewed else { return NSSound.beep() }
+            let path = place.path
+            if jump == .viewedAndNext, let path, files.contains(where: { $0.path == path }),
+                viewed.state(path) != .viewed
+            {
+                viewed.toggle(path)
+            }
+            guard let next = DiffJumps.unviewed(
+                after: path, in: files, isViewed: { viewed.state($0) == .viewed }
+            ) else { return NSSound.beep() }
+            browser.viewing = nil
+            go(to: next)
         }
     }
 
@@ -250,9 +282,14 @@ struct DiffOverlay: View {
             }
             return
         }
+        land(on: hit, with: reader)
+    }
+
+    /// The same in the diff itself, which is where conversations are drawn.
+    private func land(on hit: DiffHit, with reader: ScrollViewProxy, arriving: Bool = false) {
         let unfolding = viewed?.state(hit.path).isFolded == true && !find.revealed.contains(hit.path)
         if unfolding { find.reveal(hit.path) }
-        let elsewhere = hit.path != place.path
+        let elsewhere = arriving || hit.path != place.path
         // Not gliding, unlike a click in the tree: the second step has to
         // find the file where it will be, not where it is passing.
         if elsewhere { place.go(to: hit.path) }
@@ -951,6 +988,14 @@ struct DiffOverlay: View {
             .onChange(of: find.jumpRequest) {
                 if let hit = find.current { show(hit, with: reader) }
             }
+            }
+            .onChange(of: stop.request) {
+                guard let hit = stop.hit else { return }
+                // Back from a file of the checkout: the diff has to be
+                // built again before anything in it can be found.
+                let returning = browser.viewing != nil
+                browser.viewing = nil
+                land(on: hit, with: reader, arriving: returning)
             }
             .environment(\.diffFind, find.marks)
             .environment(\.conversationWriting, conversationWriting)
@@ -2292,6 +2337,21 @@ final class DiffPlace: ObservableObject {
     func go(to path: String?) {
         self.path = path
         wanted = path
+    }
+}
+
+/// The conversation the keyboard went to last.
+@MainActor
+final class DiffStop: ObservableObject {
+    /// Counts the jumps, so that going to the same one twice is two.
+    @Published private(set) var request = 0
+    private(set) var hit: DiffHit?
+    private(set) var last: String?
+
+    func go(to stop: ConversationStop) {
+        hit = stop.hit
+        last = stop.threadID
+        request += 1
     }
 }
 

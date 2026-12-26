@@ -29,6 +29,8 @@ enum AppMenu {
         setDiffPaging: @escaping (DiffPaging) -> Void,
         stepDiffFile: @escaping (Int) -> Void,
         canStepDiffFile: @escaping () -> Bool,
+        jumpInDiff: @escaping (DiffJump) -> Void,
+        canJumpInDiff: @escaping () -> Bool,
         openPullRequest: @escaping () -> Void,
         reviewSelection: @escaping () -> Void,
         selectedForReview: @escaping () -> Int
@@ -63,7 +65,9 @@ enum AppMenu {
             diffPaging: diffPaging,
             setDiffPaging: setDiffPaging,
             stepDiffFile: stepDiffFile,
-            canStepDiffFile: canStepDiffFile
+            canStepDiffFile: canStepDiffFile,
+            jumpInDiff: jumpInDiff,
+            canJumpInDiff: canJumpInDiff
         ))
         main.addItem(windowMenu())
 
@@ -211,6 +215,15 @@ enum AppMenu {
         return item
     }
 
+    private static func key(for jump: DiffJump) -> String {
+        switch jump {
+        case .nextConversation: String(UnicodeScalar(NSDownArrowFunctionKey)!)
+        case .previousConversation: String(UnicodeScalar(NSUpArrowFunctionKey)!)
+        case .nextUnviewed: String(UnicodeScalar(NSRightArrowFunctionKey)!)
+        case .viewedAndNext: "v"
+        }
+    }
+
     private static func viewMenu(
         refresh: @escaping () -> Void,
         moveDetail: @escaping (Int) -> Void,
@@ -226,7 +239,9 @@ enum AppMenu {
         diffPaging: @escaping () -> DiffPaging,
         setDiffPaging: @escaping (DiffPaging) -> Void,
         stepDiffFile: @escaping (Int) -> Void,
-        canStepDiffFile: @escaping () -> Bool
+        canStepDiffFile: @escaping () -> Bool,
+        jumpInDiff: @escaping (DiffJump) -> Void,
+        canJumpInDiff: @escaping () -> Bool
     ) -> NSMenuItem {
         let item = NSMenuItem()
         let menu = NSMenu(title: "View")
@@ -303,6 +318,19 @@ enum AppMenu {
         on.keyEquivalentModifierMask = [.option]
         on.canRun = canStepDiffFile
         menu.addItem(on)
+
+        // By what is left to do rather than by what comes next. A control
+        // key further than anything typed, so they work from inside a
+        // half-written remark too.
+        menu.addItem(.separator())
+        for jump in DiffJump.allCases {
+            let item = ActionItem(
+                title: jump.label, keyEquivalent: key(for: jump), action: { jumpInDiff(jump) }
+            )
+            item.keyEquivalentModifierMask = [.control, .command]
+            item.canRun = canJumpInDiff
+            menu.addItem(item)
+        }
 
         menu.addItem(.separator())
 

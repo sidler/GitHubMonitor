@@ -117,13 +117,7 @@ public enum DiffSearch {
         }
 
         // Where each conversation is drawn: under a line, or at the top.
-        var under: [String: Int] = [:]
-        if let patch = file.patch {
-            let placed = ReviewThreadPlacement.placed(file.threads, in: file.path, patch: patch)
-            for (index, here) in ReviewThreadAnchors.unified(numbers: numbers, threads: placed) {
-                for thread in here { under[thread.id] = index }
-            }
-        }
+        let under = places(of: file, numbers: numbers)
         func anchor(_ index: Int?) -> DiffSpot? {
             index.flatMap { $0 < numbers.count ? line(numbers[$0]) : nil }
         }
@@ -158,6 +152,46 @@ public enum DiffSearch {
         return keyed
             .sorted { ($0.line, $0.kind, $0.order) < ($1.line, $1.kind, $1.order) }
             .map(\.hit)
+    }
+
+    /// Which line of the patch each conversation is drawn under. The ones
+    /// it cannot place are left out.
+    @MainActor
+    private static func places(
+        of file: DiffSearchFile, numbers: [DiffLineNumber]
+    ) -> [String: Int] {
+        guard let patch = file.patch else { return [:] }
+        var under: [String: Int] = [:]
+        let placed = ReviewThreadPlacement.placed(file.threads, in: file.path, patch: patch)
+        for (index, here) in ReviewThreadAnchors.unified(numbers: numbers, threads: placed) {
+            for thread in here { under[thread.id] = index }
+        }
+        return under
+    }
+
+    /// Every conversation on the files, in the order they are read.
+    @MainActor
+    public static func conversations(in files: [DiffSearchFile]) -> [ConversationStop] {
+        files.flatMap { file -> [ConversationStop] in
+            let threads = file.threads.filter { $0.path == file.path }
+            guard !threads.isEmpty else { return [] }
+            let numbers = file.patch.map { DiffCache.shared.numbers(of: $0) } ?? []
+            let under = places(of: file, numbers: numbers)
+            return threads.enumerated()
+                .map { (line: under[$1.id] ?? -1, order: $0, thread: $1) }
+                .sorted { ($0.line, $0.order) < ($1.line, $1.order) }
+                .map { line, _, thread in
+                    ConversationStop(
+                        threadID: thread.id, isOpen: !thread.isResolved,
+                        hit: DiffHit(
+                            path: file.path,
+                            place: .comment(thread.comments.first?.id ?? thread.id),
+                            range: ChangedRange(location: 0, length: 0),
+                            anchor: numbers.indices.contains(line) ? Self.line(numbers[line]) : nil
+                        )
+                    )
+                }
+        }
     }
 
     /// The pair a remark on this line would name: the new file wherever

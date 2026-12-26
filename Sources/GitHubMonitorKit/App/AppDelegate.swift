@@ -121,6 +121,19 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
                 else { return false }
                 return !(NSApp.keyWindow?.firstResponder is NSTextView)
             },
+            jumpInDiff: { [windowController] jump in
+                guard
+                    let id = windowController.reviewWindows
+                        .pullRequestID(of: NSApp.keyWindow)
+                else { return }
+                NotificationCenter.default.post(
+                    name: .diffJump, object: nil,
+                    userInfo: ["jump": jump.rawValue, "pullRequest": id]
+                )
+            },
+            canJumpInDiff: { [windowController] in
+                windowController.reviewWindows.pullRequestID(of: NSApp.keyWindow) != nil
+            },
             openPullRequest: { windowController.askForPullRequest() },
             reviewSelection: { [state] in
                 refresh.openReviews(for: state.orderedMarkedPullRequestIDs)
