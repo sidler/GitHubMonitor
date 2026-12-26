@@ -434,15 +434,19 @@ reliably cover the notifications API.
 1. Open <https://github.com/settings/tokens> → *Generate new token (classic)*
 2. Give it a name such as `GitHub Monitor` and an expiry you are comfortable with
 3. Tick these scopes:
-   - `repo` — read pull requests, including private repositories
+   - `repo` — read pull requests and issues, including private ones, and write
+     what you ask for: reviews, replies, labels, merges
    - `notifications` — read notification threads and mark them read
-   - `read:org` — list your team memberships so the app can offer them for selection
+   - `project` *(optional)* — name the boards a ticket sits on and move it to
+     another column; `read:project` is enough to only read them
+   - `read:org` *(optional)* — name the column a ticket is in on those boards
 4. Copy the token and paste it into the app under *Settings → Account*
 
 > **Note on `repo`:** this scope grants read **and write** access to all your
-> repositories. The app only reads, but the token itself is more powerful than
-> strictly necessary. This is a GitHub limitation of classic tokens — there is no
-> read-only variant that still covers private repositories.
+> repositories. The app writes only when you press something that says so —
+> sending a review, resolving a conversation, setting a label, merging — but the
+> token itself can do more than that. This is a GitHub limitation of classic
+> tokens: there is no read-only variant that still covers private repositories.
 
 When the token expires, the menu bar icon switches to a warning symbol and the
 popover tells you what to do.
@@ -451,9 +455,8 @@ popover tells you what to do.
 
 Settings are split into six tabs.
 
-**Account** — the token, and the teams whose review requests count as yours
-(loadable as a checklist from your memberships). It says what each scope buys
-and which of them the token is missing.
+**Account** — the token. It says what each scope buys and which of them the
+token is missing.
 
 **Lists** — the lists themselves: title, symbol, searches, what they show, and
 where each appears (window, popover, menu bar). Drag to reorder; the sidebar,
