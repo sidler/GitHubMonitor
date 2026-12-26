@@ -602,11 +602,29 @@ public final class AppState {
 
     /// One list's rows, after the filters that are applied here rather than
     /// in the search: drafts, which the toggle has to hide without a round
-    /// trip, and the issue types switched off for that list.
+    /// trip, what has been put off, and the issue types switched off for
+    /// that list.
     public func pullRequests(in list: SavedList) -> [PullRequestItem] {
+        let hidden = settings.putOff
+        let items = undrafted(list)
+        guard !hidden.isEmpty else { return sorted(items, by: list.sort) }
+        return sorted(items.filter { hidden[$0.id]?.hides($0) != true }, by: list.sort)
+    }
+
+    /// What this list would hold and does not, because it was put off.
+    /// Narrowed to the repository the sidebar points at, as the list is.
+    public func selectedPutOff(in list: SavedList) -> [PullRequestItem] {
+        let hidden = settings.putOff
+        guard !hidden.isEmpty else { return [] }
+        return narrow(
+            sorted(undrafted(list).filter { hidden[$0.id]?.hides($0) == true }, by: list.sort),
+            to: sidebarSelection.repository, by: \.repository
+        )
+    }
+
+    private func undrafted(_ list: SavedList) -> [PullRequestItem] {
         let items = listPullRequests[list.id] ?? []
-        let shown = list.includeDrafts ? items : items.filter { !$0.isDraft }
-        return sorted(shown, by: list.sort)
+        return list.includeDrafts ? items : items.filter { !$0.isDraft }
     }
 
     public func issues(in list: SavedList) -> [IssueItem] {

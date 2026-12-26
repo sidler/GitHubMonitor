@@ -408,6 +408,11 @@ public final class Settings {
         didSet { store.set(fullReviewBrief, forKey: Key.fullReviewBrief) }
     }
 
+    /// The pull requests put off, by id. See `PutOff`.
+    public var putOff: [String: PutOff] {
+        didSet { store.set(try? JSONEncoder().encode(putOff), forKey: Key.putOff) }
+    }
+
     /// What a full review is told besides, by "owner/name".
     public var repositoryBriefs: [String: String] {
         didSet { store.set(repositoryBriefs, forKey: Key.repositoryBriefs) }
@@ -443,6 +448,8 @@ public final class Settings {
     public init(store: UserDefaults = .standard) {
         self.store = store
         fullReviewBrief = store.string(forKey: Key.fullReviewBrief) ?? FullReview.defaultBrief
+        putOff = store.data(forKey: Key.putOff)
+            .flatMap { try? JSONDecoder().decode([String: PutOff].self, from: $0) } ?? [:]
         repositoryBriefs = store.dictionary(forKey: Key.repositoryBriefs) as? [String: String] ?? [:]
         fullReviewRoot = store.string(forKey: Key.fullReviewRoot) ?? ""
         fullReviewVoice = store.string(forKey: Key.fullReviewVoice) ?? ""
@@ -613,6 +620,7 @@ public final class Settings {
         static let fullReviewBrief = "fullReviewBrief"
         static let notifiedLists = "notifiedLists"
         static let repositoryBriefs = "repositoryBriefs"
+        static let putOff = "putOff"
         static let fullReviewRoot = "fullReviewRoot"
         static let fullReviewVoice = "fullReviewVoice"
         static let fullReviewVoiceLearned = "fullReviewVoiceLearned"

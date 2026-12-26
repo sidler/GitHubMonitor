@@ -837,6 +837,10 @@ public final class RefreshController {
             approvalsApplied.removeAll()
             applyOwnApprovals()
 
+            // Before the news is looked for: what comes back is news.
+            let stillPutOff = state.settings.putOff.pruned(knowing: state.allPullRequests)
+            if stillPutOff != state.settings.putOff { state.settings.putOff = stillPutOff }
+
             // A row that is gone takes its detail with it -- and the pane
             // describing it, which would otherwise sit there for good.
             let livePullRequests = Set(state.allPullRequests.map(\.id))
@@ -1553,6 +1557,32 @@ public final class RefreshController {
         }
         let next = index + offset
         return items.indices.contains(next) ? items[next] : nil
+    }
+
+    // MARK: - Putting off
+
+    /// Takes pull requests out of the lists for a while.
+    public func putOff(_ ids: [String], _ choice: PutOff.Choice) {
+        var putOff = state.settings.putOff
+        for id in ids {
+            guard let item = state.pullRequest(withID: id),
+                let record = choice.putOff(item)
+            else { continue }
+            putOff[id] = record
+        }
+        state.settings.putOff = putOff
+        // The pane goes with the row it describes.
+        state.markedPullRequestIDs.subtract(ids)
+        if let inspected = state.inspectedPullRequestID, ids.contains(inspected) {
+            closeInspector()
+        }
+    }
+
+    public func bringBack(_ ids: [String]) {
+        for id in ids {
+            state.settings.putOff[id] = nil
+            newsWatch.expect(id)
+        }
     }
 
     /// Closes whichever detail the pane is showing.

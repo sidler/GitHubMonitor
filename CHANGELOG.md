@@ -28,6 +28,8 @@ What changed in each released version. The app shows this file itself, under
 - **Any pull request by its link** — ⌘O opens a review of one that is in none
   of your lists, and *Review* does so from a mention. Links beginning
   `githubmonitor://open?url=` do it from outside.
+- **Not now** — right-click a pull request to put it off until tomorrow, next
+  week or the next push; a line under the list says how many are waiting.
 
 ## 2.19.2
 

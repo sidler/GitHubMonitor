@@ -360,11 +360,15 @@ struct ContentColumn: View {
                     description: Text(emptyReason(
                         state.selectedDraftCount > 0 && !list.includeDrafts
                             ? "Only drafts match; switch them on above to see them."
-                            : "No pull request matches this list's search."
+                            : state.selectedPutOff(in: list).isEmpty
+                                ? "No pull request matches this list's search."
+                                : "Everything here has been put off."
                     ))
                 )
             }
         }
+        PutOffBar(state: state, controller: controller, list: list)
+            .id(list.id)
         }
     }
 
@@ -480,6 +484,12 @@ struct ContentColumn: View {
             wanted.count > 1 ? "Review \(wanted.count) Pull Requests" : "Review"
         ) {
             controller.openReviews(for: wanted)
+        }
+        Menu(wanted.count > 1 ? "Put Off \(wanted.count) Pull Requests" : "Put Off") {
+            ForEach(PutOff.Choice.allCases, id: \.self) { choice in
+                Button(choice.label) { controller.putOff(wanted, choice) }
+                    .disabled(choice.putOff(item) == nil)
+            }
         }
         Divider()
         Button("Open on GitHub") { NSWorkspace.shared.open(item.url) }
