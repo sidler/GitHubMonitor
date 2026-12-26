@@ -109,6 +109,9 @@ public enum IssueQuery {
           # Closed as done and closed as not planned are different answers.
           stateReason
           assignees(first: 5) { nodes { login } }
+          viewerCanClose
+          viewerCanReopen
+          viewerCanAssign
       \(projects ? LinkedItemQuery.projectFields(columns: columns) : "")
           labels(first: \(detailLabelLimit)) { nodes { id name color } }
           # The issues filed under this one. GitHub counts them for us,
@@ -145,6 +148,7 @@ public enum IssueQuery {
               id
               createdAt
               body
+              \(ConversationQuery.ownership)
               author { login avatarUrl }
             }
           }
@@ -177,7 +181,12 @@ public enum IssueQuery {
             parent: IssueParser.related(from: node["parent"] as? [String: Any]),
             state: LinkedItemQuery.state(from: node, isPullRequest: false),
             assignees: LinkedItemQuery.logins(in: node["assignees"]),
-            projects: LinkedItemQuery.boards(in: node["projectItems"])
+            projects: LinkedItemQuery.boards(in: node["projectItems"]),
+            abilities: IssueAbilities(
+                canClose: node["viewerCanClose"] as? Bool ?? false,
+                canReopen: node["viewerCanReopen"] as? Bool ?? false,
+                canAssign: node["viewerCanAssign"] as? Bool ?? false
+            )
         )
     }
 
@@ -256,7 +265,17 @@ public enum IssueParser {
     }
 
     static func comment(from node: [String: Any]) -> IssueComment? {
+        comment(from: node, as: .conversation)
+    }
+
+    static func comment(
+        from node: [String: Any], as kind: ConversationQuery.Kind
+    ) -> IssueComment? {
         guard let id = node["id"] as? String else { return nil }
+        // One's own and nobody else's: a maintainer may rewrite anybody's
+        // comment on GitHub, and this app does not offer that.
+        let isOwn = node["viewerDidAuthor"] as? Bool == true
+            && node["viewerCanUpdate"] as? Bool == true
         let author = node["author"] as? [String: Any]
         return IssueComment(
             id: id,
@@ -264,7 +283,8 @@ public enum IssueParser {
             author: author?["login"] as? String ?? "ghost",
             avatarURL: (author?["avatarUrl"] as? String).flatMap(URL.init(string:)),
             createdAt: GitHubDate.date(from: node["createdAt"] as? String),
-            body: node["body"] as? String ?? ""
+            body: node["body"] as? String ?? "",
+            editing: isOwn ? kind : nil
         )
     }
 

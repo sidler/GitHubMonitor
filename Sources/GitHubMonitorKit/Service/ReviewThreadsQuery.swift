@@ -37,7 +37,7 @@ public enum ReviewThreadsQuery {
                 # The hunk only off the first one: every comment in a
                 # thread carries the same few lines, and they are the
                 # longest field in this document.
-                nodes { id createdAt body diffHunk author { login avatarUrl } }
+                nodes { id createdAt body diffHunk \(ConversationQuery.ownership) author { login avatarUrl } }
               }
             }
           }
@@ -70,7 +70,7 @@ public enum ReviewThreadsQuery {
         let comments = (node["comments"] as? [String: Any])?["nodes"] as? [[String: Any]] ?? []
         // A thread whose every comment was deleted is a row with nothing in
         // it, and the diff is better off without the gap.
-        let read = comments.compactMap(IssueParser.comment(from:))
+        let read = comments.compactMap { IssueParser.comment(from: $0, as: .review) }
         guard !read.isEmpty else { return nil }
 
         let isOutdated = node["isOutdated"] as? Bool ?? false

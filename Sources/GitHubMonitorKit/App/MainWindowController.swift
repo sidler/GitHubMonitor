@@ -120,6 +120,135 @@ public final class MainWindowController: NSObject, NSWindowDelegate, NSToolbarDe
         }
     }
 
+    /// Goes to what a notification was about.
+    ///
+    /// What it was about may have left the lists by the time it is clicked
+    /// -- merged, answered, read elsewhere. The window then opens on what
+    /// there is rather than nothing happening at all.
+    func open(_ target: NewsTarget) {
+        switch target {
+        case .review(let id):
+            guard state.pullRequest(withID: id) != nil else { return show() }
+            openReview(of: id)
+        case .pullRequest(let id):
+            if let item = state.pullRequest(withID: id) {
+                select(listHolding: { self.state.listPullRequests[$0.id]?.contains(item) == true })
+                controller.inspect(item)
+            }
+            show()
+        case .issue(let id):
+            if let item = state.allIssues.first(where: { $0.id == id }) {
+                select(listHolding: { self.state.listIssues[$0.id]?.contains(item) == true })
+                controller.inspect(item)
+            }
+            show()
+        case .mention(let id):
+            show(selecting: .mentions)
+            if let item = state.visibleNotifications.first(where: { $0.id == id }) {
+                controller.inspect(item)
+            }
+        case .window:
+            show()
+        }
+    }
+
+    /// Opens a review by itself, without the list window in front of it.
+    ///
+    /// The list window is still built where there is none yet: it is what
+    /// watches the state and puts the reviews up. It is not shown.
+    func openReview(of id: String) {
+        if window == nil { makeWindow() }
+        if state.openedDiff(for: id) != nil {
+            reviewWindows.raise(id)
+        } else {
+            controller.openReviews(for: [id])
+        }
+    }
+
+    // MARK: - By address
+
+    /// Asks which pull request to open: a link, `owner/repository#12`, or
+    /// the number alone where a repository is on screen.
+    ///
+    /// The field starts empty. Reading the clipboard to fill it would have
+    /// macOS ask for permission in front of the question.
+    func askForPullRequest(typed: String = "", failure: String? = nil) {
+        let repository = repositoryOnScreen
+        let alert = NSAlert()
+        alert.messageText = "Open Pull Request"
+        alert.informativeText = failure ?? (repository.map {
+            "Paste its link, or type owner/repository#12 or a number in \($0)."
+        } ?? "Paste its link, or type owner/repository#12.")
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 340, height: 24))
+        field.placeholderString = "https://github.com/owner/repository/pull/12"
+        field.stringValue = typed
+        field.setAccessibilityLabel("Pull request")
+        alert.accessoryView = field
+        alert.window.initialFirstResponder = field
+        alert.addButton(withTitle: "Open")
+        alert.addButton(withTitle: "Cancel")
+
+        NSApp.activate()
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        let written = field.stringValue
+        guard let address = PullRequestAddress.read(written, in: repository) else {
+            return askForPullRequest(
+                typed: written,
+                failure: "That is not a pull request. Paste its link, or type owner/repository#12."
+            )
+        }
+        open(address) { [weak self] why in
+            self?.askForPullRequest(typed: written, failure: why)
+        }
+    }
+
+    /// Opens what a link from outside is about.
+    func open(link: URL) {
+        guard let address = PullRequestAddress.read(opened: link) else { return show() }
+        open(address) { why in
+            let alert = NSAlert()
+            alert.messageText = "The pull request could not be opened."
+            alert.informativeText = why
+            NSApp.activate()
+            alert.runModal()
+        }
+    }
+
+    func open(_ address: PullRequestAddress, failed: @escaping (String) -> Void) {
+        // What puts a review on screen is watched from here.
+        if window == nil { makeWindow() }
+        Task { [weak self, controller] in
+            do {
+                // Raised for the one that was open already. A new one comes
+                // to the front by itself.
+                let id = try await controller.openReview(at: address)
+                self?.reviewWindows.raise(id)
+            } catch {
+                failed(error.localizedDescription)
+            }
+        }
+    }
+
+    /// The repository a bare number is most likely meant in.
+    private var repositoryOnScreen: String? {
+        if let id = reviewWindows.pullRequestID(of: NSApp.keyWindow),
+            let item = state.pullRequest(withID: id)
+        {
+            return item.repository
+        }
+        return state.sidebarSelection.repository ?? state.inspectedPullRequest?.repository
+            ?? state.inspectedIssue?.repository
+    }
+
+    /// Selects a list in the sidebar that has what is about to be shown.
+    private func select(listHolding holds: (SavedList) -> Bool) {
+        if let current = state.selectedList, holds(current) { return }
+        let shown = state.lists.first {
+            state.settings.listVisibility.isShown($0.id, in: .window) && holds($0)
+        }
+        if let shown { state.sidebarSelection = .list(id: shown.id, repository: nil) }
+    }
+
     // MARK: - Construction
 
     private func makeWindow() {
@@ -319,10 +448,25 @@ public final class MainWindowController: NSObject, NSWindowDelegate, NSToolbarDe
         )
     }
 
+    /// The choice between the whole diff and what is new in it. Nil where
+    /// there is no earlier review, or nothing has been pushed since.
+    private func sinceReview(of item: PullRequestItem, in opened: OpenedDiff) -> SinceReview? {
+        guard let review = item.viewerReview, !item.viewerDidAuthor,
+            let span = ReviewSpan(since: review, in: item.repository, at: opened.commit)
+        else { return nil }
+        let isOn = state.readingSince.contains(item.id)
+        return SinceReview(
+            reviewedAt: review.submittedAt,
+            changes: isOn ? state.changesSince[span] ?? .loading : nil,
+            choose: { [controller] on in controller.readSince(on ? span : nil, in: opened) }
+        )
+    }
+
     private func overlayContent(_ opened: OpenedDiff) -> DiffOverlay {
         let item = state.pullRequest(withID: opened.pullRequestID)
+        let since = item.flatMap { sinceReview(of: $0, in: opened) }
         return DiffOverlay(
-            files: opened.files,
+            files: since?.changes?.files ?? opened.files,
             pullRequest: opened.url,
             pullRequestID: opened.pullRequestID,
             startingPath: opened.path,
@@ -382,7 +526,14 @@ public final class MainWindowController: NSObject, NSWindowDelegate, NSToolbarDe
                     },
                     removeNote: { [controller] id in
                         controller.removeNote(id, in: item.id)
-                    }
+                    },
+                    removeRemark: { [controller] id in
+                        controller.removeRemark(id, in: item.id)
+                    },
+                    makeNote: { [controller] id in
+                        controller.makeNote(of: id, in: item.id)
+                    },
+                    discard: { [controller] in controller.discardDraft(for: item.id) }
                 )
             },
             draft: state.reviewDrafts[opened.pullRequestID],
@@ -443,6 +594,9 @@ public final class MainWindowController: NSObject, NSWindowDelegate, NSToolbarDe
                     guard let self else { return }
                     controller.reloadDetail(for: opened.pullRequestID)
                     state.closeDiff(opened.pullRequestID)
+                    // Back on the new commit, with the unsent remarks
+                    // brought along: whoever pressed this was reading.
+                    controller.openReviews(for: [opened.pullRequestID])
                 }
             },
             expanding: item.map { item in
@@ -469,6 +623,13 @@ public final class MainWindowController: NSObject, NSWindowDelegate, NSToolbarDe
                         }
                     )
                 }
+            },
+            allFiles: opened.files,
+            since: since,
+            conversationWriting: item.map { item in
+                ConversationWriting(
+                    state: state, controller: controller, repository: item.repository
+                )
             },
             inspector: item.map { inspector(for: $0, in: opened) },
             showsInspector: state.settings.showsDiffInspector,
@@ -906,6 +1067,8 @@ public final class MainWindowController: NSObject, NSWindowDelegate, NSToolbarDe
             // rebuilt when they do. The same goes for a file fetched to
             // fill the gaps between its hunks.
             _ = state.reviewThreads
+            _ = state.readingSince
+            _ = state.changesSince
             _ = state.fileContents
             _ = state.fileContentsInFlight
             // Puts a chip among the toolbar's controls, which changes how

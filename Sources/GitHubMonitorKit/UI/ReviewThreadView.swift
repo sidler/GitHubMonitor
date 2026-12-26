@@ -367,7 +367,7 @@ struct ReviewCommentView: View {
             // fences and suggestions more often than issue bodies do, and
             // a suggested replacement shown as backticks is a suggestion
             // nobody can read.
-            MarkdownText(source: comment.body, overflowNote: "")
+            CommentBody(comment: comment, overflowNote: "")
                 .font(.callout)
                 // Under the name rather than under the picture: the
                 // indent is what makes one person's turn a block.

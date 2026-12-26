@@ -26,7 +26,8 @@ struct AppMenuTests {
             diffLayout: { .unified }, setDiffLayout: { _ in },
             diffPaging: { .scroll }, setDiffPaging: { _ in },
             stepDiffFile: { _ in }, canStepDiffFile: { true },
-            reviewSelection: {}, selectedForReview: { 0 }
+            jumpInDiff: { _ in }, canJumpInDiff: { true },
+            openPullRequest: {}, reviewSelection: {}, selectedForReview: { 0 }
         )
     }
 
@@ -93,7 +94,8 @@ struct ReviewSelectionMenuTests {
             diffLayout: { .unified }, setDiffLayout: { _ in },
             diffPaging: { .scroll }, setDiffPaging: { _ in },
             stepDiffFile: { _ in }, canStepDiffFile: { true },
-            reviewSelection: {}, selectedForReview: { selected }
+            jumpInDiff: { _ in }, canJumpInDiff: { true },
+            openPullRequest: {}, reviewSelection: {}, selectedForReview: { selected }
         )
         return main.items.first { $0.submenu?.title == "File" }?.submenu?.items ?? []
     }
@@ -153,7 +155,8 @@ struct DiffStepMenuTests {
             diffLayout: { .unified }, setDiffLayout: { _ in },
             diffPaging: { .scroll }, setDiffPaging: { _ in },
             stepDiffFile: { _ in }, canStepDiffFile: canStep,
-            reviewSelection: {}, selectedForReview: { 0 }
+            jumpInDiff: { _ in }, canJumpInDiff: { true },
+            openPullRequest: {}, reviewSelection: {}, selectedForReview: { 0 }
         )
         // The View menu is the one that carries them.
         return main.items.first { $0.submenu?.title == "View" }?.submenu?.items ?? []
@@ -180,7 +183,7 @@ struct DiffStepMenuTests {
     /// word-left in the box where a review remark is written.
     @Test("Disabled where there is nothing to step through")
     func disabled() throws {
-        let item = try #require(item("Next File", canStep: { false }))
+        let item = try #require(self.item("Next File", canStep: { false }))
         let validator = try #require(item as? NSMenuItemValidation)
         #expect(!validator.validateMenuItem(item))
 
@@ -212,7 +215,8 @@ struct ChangelogMenuTests {
             diffLayout: { .unified }, setDiffLayout: { _ in },
             diffPaging: { .scroll }, setDiffPaging: { _ in },
             stepDiffFile: { _ in }, canStepDiffFile: { true },
-            reviewSelection: {}, selectedForReview: { 0 }
+            jumpInDiff: { _ in }, canJumpInDiff: { true },
+            openPullRequest: {}, reviewSelection: {}, selectedForReview: { 0 }
         )
         return (main.items.first?.submenu?.items ?? [])
             .first { $0.title.hasPrefix("What's New") }

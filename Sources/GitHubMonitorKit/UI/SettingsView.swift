@@ -94,9 +94,60 @@ private struct FullReviewSettingsView: View {
                 standard: FullReview.defaultBrief
             )
 
+            repositories
+
             voice
         }
         .formStyle(.grouped)
+    }
+
+    /// What is added to the brief in one repository.
+    private var repositories: some View {
+        Section("Per repository") {
+            Text("Added after the brief when a pull request of that repository is reviewed: where its rules are written down, what to watch for, which folders not to bother with.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            ForEach(settings.repositoryBriefs.keys.sorted(), id: \.self) { repository in
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack {
+                        Text(repository).font(.callout.weight(.medium))
+                        Spacer(minLength: 8)
+                        Button("Remove") { settings.repositoryBriefs[repository] = nil }
+                            .controlSize(.small)
+                    }
+                    GrowingEditor(
+                        text: Binding(
+                            get: { settings.repositoryBriefs[repository] ?? "" },
+                            // A box on its way out may still report its
+                            // text, which must not bring the entry back.
+                            set: { written in
+                                guard settings.repositoryBriefs[repository] != nil else { return }
+                                settings.repositoryBriefs[repository] = written
+                            }
+                        ),
+                        empty: "Nothing added yet."
+                    )
+                }
+            }
+
+            Menu("Add a Repository") {
+                ForEach(repositoriesWithoutBrief, id: \.self) { repository in
+                    Button(repository) { settings.repositoryBriefs[repository] = "" }
+                }
+            }
+            .fixedSize()
+            .controlSize(.small)
+            .disabled(repositoriesWithoutBrief.isEmpty)
+            .help("The repositories your lists currently show")
+        }
+    }
+
+    private var repositoriesWithoutBrief: [String] {
+        Set(state.allPullRequests.map(\.repository))
+            .subtracting(settings.repositoryBriefs.keys)
+            .sorted()
     }
 
     /// The reviewer's own voice, learned from their reviews.

@@ -5,6 +5,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItemController: StatusItemController?
     private var mainWindowController: MainWindowController?
     private var refreshController: RefreshController?
+    /// Held here because the notification centre does not hold it.
+    private var notificationResponder: NotificationResponder?
+    /// Links that arrived before the account was read.
+    private var linksWaiting: [URL] = []
+    private var started = false
     private let state = AppState(settings: Settings())
 
     public override init() {
@@ -61,6 +66,12 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             openMainWindow: { windowController.show() }
         )
 
+        let responder = NotificationResponder { [weak windowController] target in
+            windowController?.open(target)
+        }
+        notificationResponder = responder
+        Notifier.deliver(to: responder)
+
         // A real menu, so the standard shortcuts are where macOS expects
         // them and text fields get working copy and paste.
         NSApp.mainMenu = AppMenu.build(
@@ -110,6 +121,20 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
                 else { return false }
                 return !(NSApp.keyWindow?.firstResponder is NSTextView)
             },
+            jumpInDiff: { [windowController] jump in
+                guard
+                    let id = windowController.reviewWindows
+                        .pullRequestID(of: NSApp.keyWindow)
+                else { return }
+                NotificationCenter.default.post(
+                    name: .diffJump, object: nil,
+                    userInfo: ["jump": jump.rawValue, "pullRequest": id]
+                )
+            },
+            canJumpInDiff: { [windowController] in
+                windowController.reviewWindows.pullRequestID(of: NSApp.keyWindow) != nil
+            },
+            openPullRequest: { windowController.askForPullRequest() },
             reviewSelection: { [state] in
                 refresh.openReviews(for: state.orderedMarkedPullRequestIDs)
             },
@@ -133,9 +158,13 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             Task {
                 // Without a token there is nothing to show and nowhere to go,
                 // so put the user in front of the token field straight away.
-                if await refresh.start() == false {
-                    windowController.show(selecting: .settings)
-                }
+                let isSignedIn = await refresh.start()
+                if !isSignedIn { windowController.show(selecting: .settings) }
+                // Clicked while the app was not running: macOS hands over
+                // the link before there is an account to open it with.
+                started = true
+                if isSignedIn { linksWaiting.forEach { windowController.open(link: $0) } }
+                linksWaiting = []
             }
         }
 
@@ -229,7 +258,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
                         let file = files.first { $0.path.contains(wanted) }
                             ?? files.first { $0.path == here }
                             ?? files[0]
-                        state.openDiff(OpenedDiff(
+                        refresh.open(OpenedDiff(
                             pullRequestID: id, path: file.path, files: files,
                             url: item.url, commit: item.headCommit
                         ))
@@ -273,6 +302,17 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
         }
+    }
+
+    /// `githubmonitor://open?url=…`, from a browser, a script or a launcher.
+    ///
+    /// All a link can do is open a review to read, so it needs no asking.
+    public func application(_ application: NSApplication, open urls: [URL]) {
+        guard started, let windows = mainWindowController else {
+            linksWaiting += urls
+            return
+        }
+        urls.forEach { windows.open(link: $0) }
     }
 
     /// Quitting with words still in a box asks first, the same way

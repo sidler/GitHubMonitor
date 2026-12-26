@@ -16,6 +16,8 @@ struct NotificationDetailView: View {
     let reload: () -> Void
     let markRead: () -> Void
     let close: () -> Void
+    /// What the box for an answer needs. Nil leaves the pane a reader.
+    var writing: ConversationWriting?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -31,8 +33,12 @@ struct NotificationDetailView: View {
                 .padding(14)
             }
 
+            if let work = writing?.state.itemWork[item.id] {
+                WorkNote(work: work).padding(.horizontal, 14).padding(.bottom, 6)
+            }
             footer
         }
+        .environment(\.conversationWriting, writing)
     }
 
     // MARK: - Chrome
@@ -75,6 +81,15 @@ struct NotificationDetailView: View {
     private var footer: some View {
         BottomBar {
             HStack {
+                if let writing, item.pullRequest != nil {
+                    Button {
+                        writing.controller.openReview(for: item)
+                    } label: {
+                        Label("Review", systemImage: "plus.forwardslash.minus")
+                    }
+                    .disabled(writing.state.itemWork[item.id]?.isWorking == true)
+                    .help("Read the changes and review them here")
+                }
                 if let url = NotificationLink.browserURL(for: item) {
                     Button {
                         NSWorkspace.shared.open(url)
@@ -156,6 +171,12 @@ struct NotificationDetailView: View {
                 }
             }
 
+            // Under the conversation it answers. A discussion or a commit
+            // has no node this can be written on, and then there is no box.
+            if let writing, let subject = thread.subjectID {
+                ReplyBox(writing: writing, subjectID: subject).id(subject)
+            }
+
         case .loading, nil:
             HStack(spacing: 8) {
                 ProgressView().controlSize(.small)
@@ -198,7 +219,7 @@ struct NotificationDetailView: View {
                         .foregroundStyle(Ink.blue)
                 }
             }
-            MarkdownText(source: comment.body)
+            CommentBody(comment: comment)
         }
         .padding(.leading, isMention ? 8 : 0)
         .overlay(alignment: .leading) {

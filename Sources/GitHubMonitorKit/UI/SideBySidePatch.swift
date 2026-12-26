@@ -30,6 +30,8 @@ struct SideBySidePatch: View {
     var draft: [DraftComment] = []
     /// How to write one. Nil leaves the diff a reader.
     var writing: DraftWriting?
+    /// The lines of the new file it may be written on. Nil for every line.
+    var writable: Set<Int>?
 
     /// The whole file, where it has been fetched, for the lines between
     /// the hunks. Nil leaves the patch as GitHub sent it.
@@ -195,9 +197,16 @@ struct SideBySidePatch: View {
     /// Which line of which file a remark on this row would be about.
     private func place(of row: Row) -> (line: Int, side: ReviewThread.Side)? {
         guard case .pair(let left, let right) = row.kind else { return nil }
-        if let new = right?.number { return (new, .new) }
-        if let old = left?.number { return (old, .old) }
+        if let new = right?.number { return isWritable(new, .new) ? (new, .new) : nil }
+        if let old = left?.number { return isWritable(old, .old) ? (old, .old) : nil }
         return nil
+    }
+
+    /// The one-column diff's rule: in a narrowed diff, a line of the new
+    /// file that the whole one carries as well.
+    private func isWritable(_ number: Int, _ side: ReviewThread.Side) -> Bool {
+        guard let writable else { return true }
+        return side == .new && writable.contains(number)
     }
 
     /// The line's number, which turns into a plus under the pointer.
@@ -211,7 +220,7 @@ struct SideBySidePatch: View {
         let key = "\(row.id)-\(side.rawValue)"
         let isHere = hovered.holds(key)
 
-        if writing != nil, let number {
+        if writing != nil, let number, isWritable(number, side) {
             Button {
                 // The same gesture as the one-column diff: shift extends
                 // the last box into a block.

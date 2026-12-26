@@ -521,6 +521,9 @@ public final class RefreshController {
             state.listPullRequests = state.listPullRequests.mapValues { items in
                 items.map { $0.id == itemID ? $0.withLabels(labels) : $0 }
             }
+            state.visiting = state.visiting.map {
+                $0.id == itemID ? $0.withLabels(labels) : $0
+            }
             return
         }
         if case .loaded(let detail) = state.issueDetails[itemID] {
@@ -610,12 +613,14 @@ public final class RefreshController {
         fullReviewTasks = [:]
         state.fullReviews = [:]
         approvedByViewer = [:]
+        newsWatch = NewsWatch()
         lastModified = nil
         lastNotificationScope = nil
 
         state.viewer = nil
         state.hasToken = false
         state.listPullRequests = [:]
+        state.visiting = []
         state.listIssues = [:]
         state.listUnread = [:]
         state.notifications = []
@@ -637,8 +642,14 @@ public final class RefreshController {
         // and its conversations, and those may not stand after a sign-out.
         // Whatever was written and not sent stays on disk.
         state.openedDiffs = []
+        state.readingSince = []
+        state.changesSince = [:]
         state.approval = .idle
         state.merging = .idle
+        state.itemWork = [:]
+        state.unsentReplies = [:]
+        state.repositoryAssignees = [:]
+        state.checkProblems = [:]
         // A repository's labels and the people who may be named in it are
         // as much the account's business as anything else here: on a
         // private repository both are a list of a team's work and a list
@@ -717,14 +728,16 @@ public final class RefreshController {
 
     /// The searches this refresh runs.
     ///
-    /// Only the lists that are shown somewhere: one that appears in neither
-    /// the menu bar, the popover nor the window is a list nobody is looking
-    /// at, and every search costs a request. Switching one back on triggers
+    /// Only the lists that are shown somewhere or that speak up: one that
+    /// appears in neither the menu bar, the popover nor the window is a list
+    /// nobody is looking at, and every search costs a request. Switching one back on triggers
     /// a refresh, so it fills in at once rather than at the next tick.
     private func searches() -> [ListSearch] {
         state.settings.savedLists
             .filter {
-                $0.isRunnable && state.settings.listVisibility.isShownAnywhere($0.id)
+                $0.isRunnable
+                    && (state.settings.listVisibility.isShownAnywhere($0.id)
+                        || state.settings.notifiedLists.contains($0.id))
             }
             .flatMap {
                 ListQuery.searches(
@@ -816,12 +829,19 @@ public final class RefreshController {
             state.listPullRequests = results.pullRequests
             forgetWhatMovedOn()
             state.listIssues = results.issues
+            await visitAgain(service)
+            guard !Task.isCancelled else { return }
+            forgetWhatMovedOn()
             state.listUnread = fetched.unread
             state.listFailures = fetched.failures
             // These rows are GitHub's own account, so whatever it says
             // about an approval now counts as its answer.
             approvalsApplied.removeAll()
             applyOwnApprovals()
+
+            // Before the news is looked for: what comes back is news.
+            let stillPutOff = state.settings.putOff.pruned(knowing: state.allPullRequests)
+            if stillPutOff != state.settings.putOff { state.settings.putOff = stillPutOff }
 
             // A row that is gone takes its detail with it -- and the pane
             // describing it, which would otherwise sit there for good.
@@ -879,6 +899,7 @@ public final class RefreshController {
                 prefetchPreviews()
             }
 
+            Notifier.post(news(from: wanted))
             state.loadState = .loaded(.now)
         } catch let error as GitHubError {
             // Not when it was called off: signing out cancels this and then
@@ -892,6 +913,29 @@ public final class RefreshController {
             guard !Task.isCancelled else { return }
             state.loadState = .failed(error.localizedDescription)
         }
+    }
+
+    /// What happened since the last refresh, in the lists that speak up.
+    private var newsWatch = NewsWatch()
+
+    private func news(from searches: [ListSearch]) -> [News] {
+        let asked = Set(searches.map(\.listID))
+        let answered = state.settings.savedLists.filter {
+            asked.contains($0.id) && state.listFailures[$0.id] == nil
+        }
+        return newsWatch.look(
+            at: answered.map { list in
+                NewsWatch.Snapshot(
+                    list: list,
+                    pullRequests: list.content == .pullRequests ? state.pullRequests(in: list) : [],
+                    issues: list.content == .issues ? state.issues(in: list) : [],
+                    isCutShort: state.unshown(in: list) > 0
+                )
+            },
+            mentions: state.visibleNotifications,
+            filters: state.settings.repositoryFilters,
+            watched: state.settings.notifiedLists
+        )
     }
 
     // MARK: - Trends
@@ -1517,6 +1561,32 @@ public final class RefreshController {
         return items.indices.contains(next) ? items[next] : nil
     }
 
+    // MARK: - Putting off
+
+    /// Takes pull requests out of the lists for a while.
+    public func putOff(_ ids: [String], _ choice: PutOff.Choice) {
+        var putOff = state.settings.putOff
+        for id in ids {
+            guard let item = state.pullRequest(withID: id),
+                let record = choice.putOff(item)
+            else { continue }
+            putOff[id] = record
+        }
+        state.settings.putOff = putOff
+        // The pane goes with the row it describes.
+        state.markedPullRequestIDs.subtract(ids)
+        if let inspected = state.inspectedPullRequestID, ids.contains(inspected) {
+            closeInspector()
+        }
+    }
+
+    public func bringBack(_ ids: [String]) {
+        for id in ids {
+            state.settings.putOff[id] = nil
+            newsWatch.expect(id)
+        }
+    }
+
     /// Closes whichever detail the pane is showing.
     public func closeInspector() {
         state.markedPullRequestIDs = []
@@ -1727,6 +1797,85 @@ public final class RefreshController {
         }
     }
 
+    // MARK: - Opening one by its address
+
+    /// Visits still being opened, which a refresh must not tidy away.
+    private var arriving: Set<String> = []
+
+    /// Opens a pull request that need not be in any list.
+    ///
+    /// Answers with its id, and says out loud what went wrong, unlike
+    /// opening a row: somebody typed an address and is waiting for a window.
+    @discardableResult
+    public func openReview(at address: PullRequestAddress) async throws -> String {
+        let known = state.allPullRequests.first {
+            $0.number == address.number
+                && $0.repository.caseInsensitiveCompare(address.repository) == .orderedSame
+        }
+        let item: PullRequestItem
+        if let known {
+            item = known
+        } else {
+            guard let service else { throw GitHubError.noToken }
+            let account = token
+            guard let found = try await service.pullRequest(at: address) else {
+                throw VisitFailure.notFound(address)
+            }
+            item = found
+            // Signed out while it was being asked for.
+            guard token == account, !Task.isCancelled else { throw GitHubError.noToken }
+            state.visiting.removeAll { $0.id == item.id }
+            state.visiting.append(item)
+        }
+
+        guard state.openedDiff(for: item.id) == nil else { return item.id }
+        arriving.insert(item.id)
+        defer { arriving.remove(item.id) }
+        loadDetailIfNeeded(for: item.id)
+        loadReviewThreadsIfNeeded(for: item.id)
+        // One that failed before is asked again: this is a new request.
+        if case .failed = state.changedFiles[item.id] { state.changedFiles[item.id] = nil }
+        let files = await files(for: item.id)?.value
+        if let files, !files.isEmpty {
+            await openReview(for: item.id, files: files)
+            return item.id
+        }
+        state.visiting.removeAll { $0.id == item.id }
+        if case .failed(let why) = state.changedFiles[item.id] { throw VisitFailure.files(why) }
+        throw VisitFailure.empty(address)
+    }
+
+    /// Opens the review of the pull request a notification is about.
+    public func openReview(for notification: NotificationItem) {
+        guard let address = notification.pullRequest,
+            state.itemWork[notification.id]?.isWorking != true
+        else { return }
+        state.itemWork[notification.id] = .working("Opening\u{2026}")
+        accountTask { [weak self] in
+            do {
+                try await self?.openReview(at: address)
+                self?.state.itemWork[notification.id] = nil
+            } catch {
+                guard !Task.isCancelled else { return }
+                self?.state.itemWork[notification.id] = .failed(error.localizedDescription)
+            }
+        }
+    }
+
+    /// Reads the visiting pull requests again and lets go of those whose
+    /// review has been closed.
+    private func visitAgain(_ service: GitHubService) async {
+        let wanted = state.visiting.map(\.id).filter {
+            state.openedDiff(for: $0) != nil || arriving.contains($0)
+        }
+        state.visiting.removeAll { !wanted.contains($0.id) }
+        guard !wanted.isEmpty, let fresh = try? await service.pullRequests(withIDs: wanted),
+            !Task.isCancelled
+        else { return }
+        let byID = Dictionary(fresh.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
+        state.visiting = state.visiting.map { byID[$0.id] ?? $0 }
+    }
+
     private func openReview(for id: String, files: [ChangedFile]?) async {
         guard
             let item = state.pullRequest(withID: id),
@@ -1734,7 +1883,7 @@ public final class RefreshController {
             let files,
             !Task.isCancelled
         else { return }
-        state.openDiff(
+        open(
             OpenedDiff(
                 pullRequestID: id, path: first.path, files: files,
                 url: item.url, commit: item.headCommit
@@ -1972,23 +2121,109 @@ public final class RefreshController {
     /// one reading.
     public func addRemark(
         to item: PullRequestItem, path: String, line: Int, startLine: Int? = nil,
-        side: ReviewThread.Side, body: String, suggested: Bool = false
+        side: ReviewThread.Side, body: String
     ) {
         let written = body.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !written.isEmpty else { return }
 
-        var draft = state.reviewDrafts[item.id]
-            // The commit the first remark was written against. The whole
-            // review is bound to it, the way the approval is: if somebody
-            // pushes while this is half written, these line numbers point
-            // at other code.
-            ?? ReviewDraft(pullRequestID: item.id, commit: item.headCommit)
+        var draft = draft(for: item)
         draft.add(
             DraftComment(
-                path: path, line: line, startLine: startLine, side: side,
-                body: written, suggested: suggested
+                path: path, line: line, startLine: startLine, side: side, body: written,
+                code: code(
+                    at: (startLine ?? line)...line, of: path, side: side,
+                    in: filesOnScreen(of: item.id)
+                )
             )
         )
+        keep(draft)
+    }
+
+    /// The review being written for this pull request, or a new one bound
+    /// to the commit on screen.
+    ///
+    /// The commit of the diff that is open, not the newest head: a refresh
+    /// may have learned of a push while an older diff is still being read,
+    /// and the remarks are about what is being read.
+    private func draft(for item: PullRequestItem) -> ReviewDraft {
+        state.reviewDrafts[item.id]
+            ?? ReviewDraft(pullRequestID: item.id, commit: commitBeingRead(of: item))
+    }
+
+    /// The commit whose diff is on screen, or the head where none is.
+    func commitBeingRead(of item: PullRequestItem) -> String? {
+        state.openedDiff(for: item.id)?.commit ?? item.headCommit
+    }
+
+    private func filesOnScreen(of id: String) -> [ChangedFile] {
+        if let opened = state.openedDiff(for: id) { return opened.files }
+        if case .loaded(let files) = state.changedFiles[id] { return files }
+        return []
+    }
+
+    private func code(
+        at lines: ClosedRange<Int>, of path: String, side: ReviewThread.Side,
+        in files: [ChangedFile]
+    ) -> RemarkedCode? {
+        files.first { $0.path == path }?.patch.flatMap {
+            RemarkAnchoring.code(at: lines, side: side, in: $0)
+        }
+    }
+
+    /// Narrows a review to what changed since the last one, or shows all
+    /// of it again.
+    public func readSince(_ span: ReviewSpan?, in opened: OpenedDiff) {
+        guard let span else {
+            state.readingSince.remove(opened.pullRequestID)
+            return
+        }
+        state.readingSince.insert(opened.pullRequestID)
+        // One that failed is asked for again; the rest stands.
+        switch state.changesSince[span] {
+        case .failed, nil: break
+        default: return
+        }
+        guard let service else {
+            state.changesSince[span] = .failed(GitHubError.noToken.localizedDescription)
+            return
+        }
+        state.changesSince[span] = .loading
+        accountTask { [weak self] in
+            do {
+                let changes = try await service.changes(over: span, within: opened.files)
+                guard let self, !Task.isCancelled else { return }
+                state.changesSince[span] = changes
+            } catch {
+                guard let self, !Task.isCancelled else { return }
+                state.changesSince[span] = .failed(error.localizedDescription)
+            }
+        }
+    }
+
+    /// Moves a half-written review to the diff that is about to be read.
+    ///
+    /// Done as the diff opens rather than when the push is noticed: only
+    /// then are the new files here, and only then is anybody looking who
+    /// can deal with a remark that lost its lines.
+    public func carryDraft(for id: String, to commit: String?, files: [ChangedFile]) {
+        guard let commit, let draft = state.reviewDrafts[id], let written = draft.commit
+        else { return }
+        let moved = written == commit
+            ? draft.rememberingCode(from: files) : draft.carried(to: commit, files: files)
+        if moved != draft { keep(moved) }
+    }
+
+    /// Opens a diff, with the review being written brought along to it.
+    public func open(_ diff: OpenedDiff) {
+        carryDraft(for: diff.pullRequestID, to: diff.commit, files: diff.files)
+        state.openDiff(diff)
+    }
+
+    /// Makes a comment for the conversation out of a remark that has no
+    /// line any more.
+    public func makeNote(of id: UUID, in pullRequestID: String) {
+        guard var draft = state.reviewDrafts[pullRequestID] else { return }
+        draft.makeNote(of: id)
         keep(draft)
     }
 
@@ -2013,8 +2248,7 @@ public final class RefreshController {
     /// strings would keep the window asking whether to discard an unsent
     /// review that nobody wrote.
     private func change(_ item: PullRequestItem, _ edit: (inout ReviewDraft) -> Void) {
-        var draft = state.reviewDrafts[item.id]
-            ?? ReviewDraft(pullRequestID: item.id, commit: item.headCommit)
+        var draft = draft(for: item)
         edit(&draft)
         if draft.isEmpty {
             discardDraft(for: item.id)
@@ -2064,7 +2298,9 @@ public final class RefreshController {
     /// What it proposes goes into the draft whatever is on screen.
     public func startFullReview(of item: PullRequestItem, files: [ChangedFile]) {
         guard state.fullReviews[item.id]?.isRunning != true else { return }
-        guard let commit = item.headCommit else {
+        // The commit the files are from, which is not the head once somebody
+        // has pushed over an open diff.
+        guard let commit = commitBeingRead(of: item) else {
             state.fullReviews[item.id] = .failed(
                 "This pull request has not been read since the app learned which commit it is at. Refresh and try again."
             )
@@ -2073,6 +2309,9 @@ public final class RefreshController {
         let root = RepositoryClones.root(from: state.settings.fullReviewRoot)
         let brief = state.settings.fullReviewBrief
         let voice = state.settings.fullReviewVoice
+        let repositoryBrief = RepositoryBriefs.brief(
+            for: item.repository, in: state.settings.repositoryBriefs
+        )
         let token = token
         let id = item.id
         // The tickets the pull request says it resolves: the number its
@@ -2110,6 +2349,7 @@ public final class RefreshController {
                         unread: wanted.filter { !read.contains($0) }.map(\.id)
                     )
                 }
+                let discussion = await self?.discussion(of: item) ?? ReviewDiscussion()
                 try Task.checkCancellation()
                 let prepared = try await RepositoryClones.prepare(
                     repository: item.repository, number: item.number, commit: commit,
@@ -2119,11 +2359,12 @@ public final class RefreshController {
                 try Task.checkCancellation()
                 self?.update(id) { $0.begin(.reading) }
                 let outcome = try await FullReview.run(
-                    on: files, in: prepared, brief: brief, voice: voice, tickets: tickets,
-                    onActivity: saw
+                    on: files, in: prepared, brief: brief, voice: voice,
+                    repositoryBrief: repositoryBrief, tickets: tickets,
+                    discussion: discussion, onActivity: saw
                 )
                 try Task.checkCancellation()
-                self?.land(outcome, on: item, commit: commit)
+                self?.land(outcome, on: item, commit: commit, files: files)
             } catch is CancellationError {
                 // Stopped at somebody's word: nothing to say, nothing kept.
                 self?.state.fullReviews[id] = nil
@@ -2192,6 +2433,33 @@ public final class RefreshController {
         return known()
     }
 
+    /// What has been said about the pull request so far, sent and unsent.
+    ///
+    /// Asked for afresh: a second reading is started because something was
+    /// answered or pushed, and what was fetched with the diff may be from
+    /// before that. Where GitHub does not answer, what is already here has
+    /// to do -- a review that knows less is still worth having.
+    private func discussion(of item: PullRequestItem) async -> ReviewDiscussion {
+        if let service {
+            if let fresh = try? await service.reviewThreads(pullRequestID: item.id) {
+                state.reviewThreads[item.id] = fresh.threads
+            }
+            if let fresh = try? await service.pullRequestDetail(id: item.id) {
+                state.pullRequestDetails[item.id] = .loaded(fresh)
+                applyOwnApprovals()
+            }
+        }
+        var said = ReviewDiscussion(
+            threads: state.reviewThreads[item.id] ?? [], draft: state.reviewDrafts[item.id]
+        )
+        if case .loaded(let detail) = state.pullRequestDetails[item.id] {
+            said.description = detail.body
+            said.summaries = detail.summaries
+            said.comments = detail.comments
+        }
+        return said
+    }
+
     /// Changes a run that is still going. A late word from git or Claude
     /// about one that has been stopped must not bring it back to life.
     private func update(_ pullRequestID: String, _ change: (inout FullReviewRun) -> Void) {
@@ -2246,19 +2514,37 @@ public final class RefreshController {
     /// The summary joins whatever the review already says about the whole
     /// rather than replacing it: somebody may have written a sentence of
     /// their own before pressing the button, and that is theirs.
-    private func land(_ outcome: FullReview.Outcome, on item: PullRequestItem, commit: String) {
+    ///
+    /// It read one commit, and by the time it is done the review may stand
+    /// on another. Whichever side is not on screen is the one that moves.
+    private func land(
+        _ outcome: FullReview.Outcome, on item: PullRequestItem, commit: String,
+        files: [ChangedFile]
+    ) {
+        var found = ReviewDraft(pullRequestID: item.id, commit: commit)
         for remark in outcome.remarks {
-            addRemark(
-                to: item, path: remark.path, line: remark.line, side: .new,
-                body: remark.badged, suggested: true
+            found.add(
+                DraftComment(
+                    path: remark.path, line: remark.line, side: .new,
+                    body: remark.badged, suggested: true,
+                    code: code(at: remark.line...remark.line, of: remark.path, side: .new, in: files)
+                )
             )
+        }
+        if let opened = state.openedDiff(for: item.id), let reading = opened.commit,
+            reading != commit {
+            found = found.carried(to: reading, files: opened.files)
+        } else {
+            carryDraft(for: item.id, to: commit, files: files)
+        }
+        if !found.comments.isEmpty {
+            var draft = state.reviewDrafts[item.id] ?? found
+            if state.reviewDrafts[item.id] != nil { draft.comments += found.comments }
+            keep(draft)
         }
         if outcome.summary != nil || !outcome.notes.isEmpty {
             change(item) { draft in
-                if let summary = outcome.summary {
-                    let mine = draft.body.trimmingCharacters(in: .whitespacesAndNewlines)
-                    draft.body = mine.isEmpty ? summary : mine + "\n\n" + summary
-                }
+                if let summary = outcome.summary { draft.propose(summary: summary) }
                 draft.notes += outcome.notes.map {
                     DraftNote(
                         body: FullReview.written($0, repository: item.repository, commit: commit),
@@ -2275,12 +2561,12 @@ public final class RefreshController {
                 )
             )
         }
-        let found = outcome.remarks.count + outcome.notes.count
+        let count = outcome.remarks.count + outcome.notes.count
         Notifier.say(
             "Full review done", about: item,
-            saying: found == 0
+            saying: count == 0
                 ? "Nothing worth remarking on."
-                : "\(found) finding\(found == 1 ? "" : "s") waiting in your review."
+                : "\(count) finding\(count == 1 ? "" : "s") waiting in your review."
         )
     }
 
@@ -2293,8 +2579,7 @@ public final class RefreshController {
         let written = body.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !written.isEmpty else { return }
 
-        var draft = state.reviewDrafts[item.id]
-            ?? ReviewDraft(pullRequestID: item.id, commit: item.headCommit)
+        var draft = draft(for: item)
         draft.add(
             DraftComment(
                 path: thread.path,
@@ -2462,6 +2747,226 @@ public final class RefreshController {
         }
     }
 
+    // MARK: - The pull request's own switches
+
+    /// Does something to a pull request, and reads it again afterwards.
+    ///
+    /// Bound to the commit the row shows. Where somebody has pushed since,
+    /// GitHub refuses, and says why.
+    public func perform(_ action: PullRequestAction, on item: PullRequestItem) {
+        work(on: item.id, saying: action.progress) { service in
+            try await service.perform(action, on: item.id, head: item.headCommit)
+        } then: { controller in
+            await controller.readDetailAgain(for: item.id)
+        }
+    }
+
+    /// Runs the failed checks of a pull request again.
+    public func rerunFailedChecks(of item: PullRequestItem) {
+        guard case .loaded(let detail) = state.pullRequestDetails[item.id] else { return }
+        let runs = CheckQuery.failedRuns(of: detail.checks, in: item.repository)
+        guard !runs.isEmpty else { return }
+        work(on: item.id, saying: "Starting the failed checks again\u{2026}") { service in
+            for run in runs {
+                try await service.rerunFailedJobs(inRepository: item.repository, run: run)
+            }
+        } then: { controller in
+            await controller.readDetailAgain(for: item.id)
+        }
+    }
+
+    // MARK: - Issues, from their pane
+
+    public func close(_ item: IssueItem, as reason: ConversationQuery.Closing) {
+        work(on: item.id, saying: "Closing\u{2026}") { service in
+            try await service.close(issue: item.id, as: reason)
+        } then: { controller in
+            await controller.readIssueAgain(item.id)
+        }
+    }
+
+    public func reopen(_ item: IssueItem) {
+        work(on: item.id, saying: "Reopening\u{2026}") { service in
+            try await service.reopen(issue: item.id)
+        } then: { controller in
+            await controller.readIssueAgain(item.id)
+        }
+    }
+
+    private func readIssueAgain(_ id: String) async {
+        let scopes = state.viewer?.scopes
+        guard let service, state.issueDetails[id] != nil,
+            let detail = try? await service.issueDetail(
+                id: id,
+                projects: scopes?.has(LinkedItemQuery.projectScope) ?? false,
+                columns: scopes?.has(LinkedItemQuery.columnScope) ?? false
+            ), !Task.isCancelled
+        else { return }
+        state.issueDetails[id] = .loaded(detail)
+    }
+
+    public func loadAssignees(for repository: String, matching query: String = "") {
+        let listing = ReviewerListing(repository: repository, query: query)
+        guard state.repositoryAssignees[listing] == nil, let service else { return }
+        state.repositoryAssignees[listing] = .loading
+        accountTask { [weak self] in
+            do {
+                let people = try await service.assigneeCandidates(listing)
+                guard let self, !Task.isCancelled else { return }
+                state.repositoryAssignees[listing] = .loaded(people)
+            } catch {
+                guard let self, !Task.isCancelled else { return }
+                state.repositoryAssignees[listing] = .failed(error.localizedDescription)
+            }
+        }
+    }
+
+    /// Gives an issue to somebody, or takes it from them.
+    ///
+    /// Shown at once and put back if GitHub refuses, the labels' bargain:
+    /// the way back is the same click.
+    public func setAssigned(_ assigned: Bool, _ person: ReviewerCandidate, on issueID: String) {
+        guard let service, case .loaded(let detail) = state.issueDetails[issueID] else { return }
+        let others = detail.assignees.filter {
+            $0.caseInsensitiveCompare(person.login) != .orderedSame
+        }
+        state.issueDetails[issueID] = .loaded(
+            detail.withAssignees(assigned ? others + [person.login] : others)
+        )
+        state.itemWork[issueID] = nil
+        accountTask { [weak self] in
+            do {
+                try await service.setAssigned(assigned, user: person.id, on: issueID)
+            } catch {
+                guard let self, !Task.isCancelled else { return }
+                if case .loaded(let now) = state.issueDetails[issueID] {
+                    state.issueDetails[issueID] = .loaded(now.withAssignees(detail.assignees))
+                }
+                state.itemWork[issueID] = .failed(error.localizedDescription)
+            }
+        }
+    }
+
+    // MARK: - Saying something at once
+
+    /// Writes a comment on an issue or a pull request, outside any review.
+    ///
+    /// The words stay in the box until GitHub has them, so a failure costs
+    /// a second press and not a second writing.
+    public func reply(on subjectID: String) {
+        let written = (state.unsentReplies[subjectID] ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let key = Self.replyKey(subjectID)
+        guard !written.isEmpty, state.itemWork[key]?.isWorking != true else { return }
+        guard let service else {
+            state.itemWork[key] = .failed(GitHubError.noToken.localizedDescription)
+            return
+        }
+        state.itemWork[key] = .working("Sending\u{2026}")
+        accountTask { [weak self] in
+            do {
+                let comment = try await service.comment(on: subjectID, body: written)
+                guard let self, !Task.isCancelled else { return }
+                state.unsentReplies[subjectID] = nil
+                state.itemWork[key] = nil
+                if let comment { state.append(comment, to: subjectID) }
+            } catch {
+                guard let self, !Task.isCancelled else { return }
+                state.itemWork[key] = .failed(error.localizedDescription)
+            }
+        }
+    }
+
+    /// Where the sending of a reply is followed. Apart from the subject's
+    /// own work: a comment can go out while a branch is being updated.
+    public static func replyKey(_ subjectID: String) -> String { "reply.\(subjectID)" }
+
+    /// Rewrites one of one's own comments.
+    public func change(_ comment: IssueComment, to body: String) {
+        let written = body.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let kind = comment.editing, !written.isEmpty, written != comment.body,
+            state.itemWork[comment.id]?.isWorking != true
+        else { return }
+        guard let service else {
+            state.itemWork[comment.id] = .failed(GitHubError.noToken.localizedDescription)
+            return
+        }
+        state.itemWork[comment.id] = .working("Saving\u{2026}")
+        accountTask { [weak self] in
+            do {
+                try await service.change(comment: comment.id, kind, to: written)
+                guard let self, !Task.isCancelled else { return }
+                state.itemWork[comment.id] = nil
+                state.rewrite(comment.id, to: written)
+            } catch {
+                guard let self, !Task.isCancelled else { return }
+                state.itemWork[comment.id] = .failed(error.localizedDescription)
+            }
+        }
+    }
+
+    /// Asks GitHub to do something, says so while it does, and reads again
+    /// what it changed.
+    private func work(
+        on id: String, saying what: String,
+        _ request: @escaping @Sendable (GitHubService) async throws -> Void,
+        then follow: @escaping @MainActor (RefreshController) async -> Void
+    ) {
+        guard state.itemWork[id]?.isWorking != true else { return }
+        guard let service else {
+            state.itemWork[id] = .failed(GitHubError.noToken.localizedDescription)
+            return
+        }
+        state.itemWork[id] = .working(what)
+        accountTask { [weak self] in
+            do {
+                try await request(service)
+                // GitHub takes the request at once and does the work after:
+                // a merge commit is made, a run is put in its queue. Read
+                // straight away, everything would still look as it was.
+                try? await Task.sleep(for: .seconds(2))
+                guard let self, !Task.isCancelled else { return }
+                await refresh()
+                await follow(self)
+                state.itemWork[id] = nil
+            } catch {
+                guard let self, !Task.isCancelled else { return }
+                Log.api.error("action failed: \(error.localizedDescription, privacy: .public)")
+                state.itemWork[id] = .failed(error.localizedDescription)
+            }
+        }
+    }
+
+    /// Reads a pull request's detail without taking the old one away first,
+    /// so the pane changes where something changed and stays where it is.
+    private func readDetailAgain(for id: String) async {
+        guard let service, let detail = try? await service.pullRequestDetail(id: id),
+            !Task.isCancelled, state.pullRequest(withID: id) != nil
+        else { return }
+        state.pullRequestDetails[id] = .loaded(detail)
+        applyOwnApprovals()
+    }
+
+    /// Asks a failed check what was wrong, unless it has said already.
+    public func loadProblems(of check: CheckRun) {
+        guard let id = check.runID, let service else { return }
+        switch state.checkProblems[check.id] {
+        case .loading, .loaded: return
+        case .failed, nil: break
+        }
+        state.checkProblems[check.id] = .loading
+        accountTask { [weak self] in
+            do {
+                let answer = try await service.problems(ofCheck: id)
+                guard let self, !Task.isCancelled else { return }
+                state.checkProblems[check.id] = .loaded(answer.problems, summary: answer.summary)
+            } catch {
+                guard let self, !Task.isCancelled else { return }
+                state.checkProblems[check.id] = .failed(error.localizedDescription)
+            }
+        }
+    }
+
     // MARK: - Approving
 
     /// Looks at the head commit, and puts the question up if it still
@@ -2485,7 +2990,9 @@ public final class RefreshController {
         state.approval = .checking(pullRequestID: item.id)
         do {
             let head = try await service.head(of: item.id)
-            if let refusal = ApprovalQuery.refusal(comparing: head, against: item.headCommit) {
+            if let refusal = ApprovalQuery.refusal(
+                comparing: head, against: commitBeingRead(of: item)
+            ) {
                 state.approval = .failed(
                     pullRequestID: item.id,
                     message: refusal.localizedDescription
@@ -2509,7 +3016,7 @@ public final class RefreshController {
     /// only when something actually happened.
     @discardableResult
     public func approve(_ item: PullRequestItem) async -> Bool {
-        guard let service, let commit = item.headCommit else {
+        guard let service, let commit = commitBeingRead(of: item) else {
             state.approval = .failed(
                 pullRequestID: item.id,
                 message: "This pull request has not been read since the app learned to approve. Refresh and try again."
@@ -2526,7 +3033,16 @@ public final class RefreshController {
         if let written = draft?.commit, written != commit {
             state.approval = .failed(
                 pullRequestID: item.id,
-                message: "Somebody pushed since these remarks were written, so they no longer point at the lines they were about. Reopen the diff and look again."
+                message: "Somebody pushed since these remarks were written. Open the diff again: remarks whose lines are still there move with them."
+            )
+            return false
+        }
+        if let lost = draft?.adrift.count, lost > 0 {
+            state.approval = .failed(
+                pullRequestID: item.id,
+                message: lost == 1
+                    ? "One remark lost its lines to a push. Decide what becomes of it on the conversation page."
+                    : "\(lost) remarks lost their lines to a push. Decide what becomes of them on the conversation page."
             )
             return false
         }
@@ -2630,6 +3146,11 @@ public final class RefreshController {
                 state.listPullRequests[listID]?[index] = row.countingViewerApproval()
                 approvalsApplied.insert(row.id)
             }
+        }
+        for (index, row) in state.visiting.enumerated() where approvedByViewer[row.id] != nil {
+            guard row.viewerReview?.state != .approved else { continue }
+            state.visiting[index] = row.countingViewerApproval()
+            approvalsApplied.insert(row.id)
         }
 
         // The pane lists the reviewers, and it is open behind the diff that

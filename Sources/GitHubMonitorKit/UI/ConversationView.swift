@@ -43,7 +43,7 @@ struct ConversationView: View {
                                 .foregroundStyle(.secondary)
                                 .help(RelativeTime.absolute(comment.createdAt))
                         }
-                        MarkdownText(source: comment.body)
+                        CommentBody(comment: comment)
                     }
                     .padding(.top, 2)
                 }

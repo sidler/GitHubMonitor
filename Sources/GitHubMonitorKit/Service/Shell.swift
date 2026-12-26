@@ -68,14 +68,20 @@ enum Shell {
                         continuation.resume(throwing: error)
                         return
                     }
-                    if let input {
-                        writing.fileHandleForWriting.write(input)
-                        try? writing.fileHandleForWriting.close()
-                    }
-
                     let group = DispatchGroup()
                     nonisolated(unsafe) var output = Data()
                     nonisolated(unsafe) var said = Data()
+                    if let input {
+                        // Beside the reading rather than before it: a
+                        // program that answers before it has read all of
+                        // a long prompt would otherwise wait for us while
+                        // we wait for it.
+                        group.enter()
+                        DispatchQueue.global().async {
+                            Self.write(input, to: writing.fileHandleForWriting)
+                            group.leave()
+                        }
+                    }
                     group.enter()
                     DispatchQueue.global().async {
                         output = Self.read(reading.fileHandleForReading, onLine: onLine)
@@ -99,6 +105,21 @@ enum Shell {
         } onCancel: {
             if handle.task.isRunning { handle.task.terminate() }
         }
+    }
+
+    /// Hands the program its input, and shrugs where it is not wanted.
+    ///
+    /// A program that stops early -- not signed in, a flag it does not
+    /// know -- closes its end while the prompt is still being written.
+    /// Left alone that is a SIGPIPE, which ends this app rather than the
+    /// program. What went wrong is in its status and on its stderr, so
+    /// the failed write has nothing to add.
+    private static func write(_ input: Data, to handle: FileHandle) {
+        #if canImport(Darwin)
+        _ = fcntl(handle.fileDescriptor, F_SETNOSIGPIPE, 1)
+        #endif
+        try? handle.write(contentsOf: input)
+        try? handle.close()
     }
 
     /// Everything the program writes, and each line as it arrives where

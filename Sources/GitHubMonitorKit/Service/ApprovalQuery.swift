@@ -175,7 +175,9 @@ public enum ApprovalQuery {
     public static let commentDocument = """
     mutation($id: ID!, $body: String!) {
       addComment(input: { subjectId: $id, body: $body }) {
-        commentEdge { node { id } }
+        commentEdge {
+          node { id createdAt body \(ConversationQuery.ownership) author { login avatarUrl } }
+        }
       }
     }
     """

@@ -35,8 +35,9 @@ public struct TokenScopes: Equatable, Sendable {
     /// and to resolve -- a sentence that was true when it was written and
     /// a misstatement by the time anybody read it. **Anything added that
     /// writes to GitHub belongs here**: the mutations live in
-    /// `ApprovalQuery`, `MergeQuery`, `LabelQuery`, `ReviewThreadsQuery`
-    /// and `ViewedFilesQuery` -- and `ProjectQuery`, which writes under
+    /// `ApprovalQuery`, `MergeQuery`, `LabelQuery`, `ReviewThreadsQuery`,
+    /// `ReviewerQuery`, `ViewedFilesQuery`, `PullRequestActionQuery` and
+    /// `ConversationQuery`, the re-run in `CheckQuery` -- and `ProjectQuery`, which writes under
     /// its own scope rather than under `repo`.
     public static let required: [(scope: String, purpose: String)] = [
         (
@@ -45,7 +46,11 @@ public struct TokenScopes: Equatable, Sendable {
                 + "scope has no read-only half. The app reads pull requests and issues, "
                 + "and writes what you ask it to: remarks and replies on a diff, a "
                 + "review (approve, request changes or comment), resolving a "
-                + "conversation, labels, viewed ticks, and merging a pull request."
+                + "conversation, review requests, labels, viewed ticks, comments on "
+                + "issues and pull requests and changes to your own, assigning and "
+                + "closing issues, running failed checks again, and merging a pull "
+                + "request, arming its auto-merge, updating its branch or switching "
+                + "it between draft and ready."
         ),
         ("notifications", "read notifications and mark them read"),
     ]

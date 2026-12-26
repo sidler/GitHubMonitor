@@ -8,6 +8,8 @@ import UniformTypeIdentifiers
 private final class ListEditorModel: ObservableObject {
     @Published var selection: String?
     @Published var prompt: Prompt?
+    /// Whether macOS keeps this app's notifications back.
+    @Published var isSilenced = false
 }
 
 /// Whatever the view is currently asking about.
@@ -202,8 +204,46 @@ struct ListsSettingsView: View {
             .listStyle(.inset)
             .frame(minHeight: 180)
 
+            if model.isSilenced { silenced }
             controls
         }
+    }
+
+    private func notifying(_ key: String) -> some View {
+        Toggle("", isOn: Binding(
+            get: { settings.notifiedLists.contains(key) },
+            set: { wanted in
+                if wanted {
+                    settings.notifiedLists.insert(key)
+                    Notifier.requestPermission { [model] granted in model.isSilenced = !granted }
+                } else {
+                    settings.notifiedLists.remove(key)
+                    if settings.notifiedLists.isEmpty { model.isSilenced = false }
+                }
+            }
+        ))
+        .toggleStyle(.checkbox)
+        .labelsHidden()
+        .accessibilityLabel("Notify")
+        .frame(width: 76)
+    }
+
+    /// Said where the switch is, because the switch alone looks as though
+    /// it had done something.
+    private var silenced: some View {
+        HStack(spacing: 8) {
+            Label(
+                "macOS does not let GitHub Monitor send notifications.",
+                systemImage: "bell.slash"
+            )
+            .foregroundStyle(Ink.orange)
+            Button("Open System Settings") { Notifier.openSystemSettings() }
+                .controlSize(.small)
+            Spacer()
+        }
+        .font(.caption)
+        .padding(.horizontal, 16)
+        .padding(.top, 6)
     }
 
     private var header: some View {
@@ -215,6 +255,9 @@ struct ListsSettingsView: View {
                     .frame(width: 76)
                     .help(surface.help)
             }
+            Text("Notify")
+                .frame(width: 76)
+                .help("A notification for what is new in the list, and for reviews and failed checks on your own pull requests in it")
         }
         .font(.caption)
         .foregroundStyle(.secondary)
@@ -244,6 +287,8 @@ struct ListsSettingsView: View {
                     .frame(width: 76)
                     .help("\(list.title) — \(surface.help.lowercased())")
             }
+            notifying(list.id)
+                .help("\(list.title) \u{2014} notify when something is new in it")
         }
         .padding(.vertical, 2)
     }
@@ -269,6 +314,8 @@ struct ListsSettingsView: View {
                     .labelsHidden()
                     .frame(width: 76)
             }
+            notifying(ListVisibility.mentionsKey)
+                .help("Notify when somebody mentions you")
         }
         .padding(.vertical, 2)
     }
@@ -410,6 +457,7 @@ struct ListsSettingsView: View {
         var visibility = settings.listVisibility
         visibility.forget(list.id)
         settings.listVisibility = visibility
+        settings.notifiedLists.remove(list.id)
         state.listPullRequests[list.id] = nil
         state.listIssues[list.id] = nil
         model.selection = nil

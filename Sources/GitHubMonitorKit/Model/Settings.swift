@@ -306,6 +306,13 @@ public final class Settings {
         didSet { store.set(listVisibility.storedKeys, forKey: Key.hiddenLists) }
     }
 
+    /// The lists, and the mentions, that speak up when something happens
+    /// in them. None until somebody asks: an app that starts sending
+    /// notifications by itself is one that gets switched off whole.
+    public var notifiedLists: Set<String> {
+        didSet { store.set(notifiedLists.sorted(), forKey: Key.notifiedLists) }
+    }
+
     /// Notification reasons that count towards the mention badge.
     public var notificationReasons: Set<NotificationReason> {
         didSet {
@@ -401,6 +408,16 @@ public final class Settings {
         didSet { store.set(fullReviewBrief, forKey: Key.fullReviewBrief) }
     }
 
+    /// The pull requests put off, by id. See `PutOff`.
+    public var putOff: [String: PutOff] {
+        didSet { store.set(try? JSONEncoder().encode(putOff), forKey: Key.putOff) }
+    }
+
+    /// What a full review is told besides, by "owner/name".
+    public var repositoryBriefs: [String: String] {
+        didSet { store.set(repositoryBriefs, forKey: Key.repositoryBriefs) }
+    }
+
     /// How the reviewer writes, learned from their own reviews and added
     /// to a full review's prompt after the brief. Empty means none: the
     /// brief alone is used. See `VoiceProfile`.
@@ -431,6 +448,9 @@ public final class Settings {
     public init(store: UserDefaults = .standard) {
         self.store = store
         fullReviewBrief = store.string(forKey: Key.fullReviewBrief) ?? FullReview.defaultBrief
+        putOff = store.data(forKey: Key.putOff)
+            .flatMap { try? JSONDecoder().decode([String: PutOff].self, from: $0) } ?? [:]
+        repositoryBriefs = store.dictionary(forKey: Key.repositoryBriefs) as? [String: String] ?? [:]
         fullReviewRoot = store.string(forKey: Key.fullReviewRoot) ?? ""
         fullReviewVoice = store.string(forKey: Key.fullReviewVoice) ?? ""
         fullReviewVoiceLearned = store.object(forKey: Key.fullReviewVoiceLearned) as? Date
@@ -482,6 +502,7 @@ public final class Settings {
         } else {
             notificationReasons = [.mention, .teamMention]
         }
+        notifiedLists = Set(store.stringArray(forKey: Key.notifiedLists) ?? [])
         listVisibility = ListVisibility(
             storedKeys: store.stringArray(forKey: Key.hiddenLists) ?? []
         )
@@ -597,6 +618,9 @@ public final class Settings {
         static let firstPassBrief = "firstPassBrief"
         static let firstPassCheckouts = "firstPassCheckouts"
         static let fullReviewBrief = "fullReviewBrief"
+        static let notifiedLists = "notifiedLists"
+        static let repositoryBriefs = "repositoryBriefs"
+        static let putOff = "putOff"
         static let fullReviewRoot = "fullReviewRoot"
         static let fullReviewVoice = "fullReviewVoice"
         static let fullReviewVoiceLearned = "fullReviewVoiceLearned"

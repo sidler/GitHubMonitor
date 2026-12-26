@@ -74,10 +74,12 @@ public enum ReviewerQuery {
         return variables
     }
 
-    public static func catalogue(from payload: [String: Any]) throws -> Catalogue {
+    public static func catalogue(
+        from payload: [String: Any], in connection: String = "collaborators"
+    ) throws -> Catalogue {
         guard
             let repository = payload["repository"] as? [String: Any],
-            let people = repository["collaborators"] as? [String: Any]
+            let people = repository[connection] as? [String: Any]
         else {
             throw GitHubError.decoding("the repository's people were not in the answer")
         }
