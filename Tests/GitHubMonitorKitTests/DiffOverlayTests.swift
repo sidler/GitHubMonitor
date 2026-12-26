@@ -67,7 +67,7 @@ struct DiffOverlayTests {
             commit: "head", base: "base", generated: ["Package.resolved": true],
             owned: ["Sources/Billing/Report.swift": ["@octo/billing"]]
         )
-        state.viewedFiles["P1"] = ["Sources/Billing/Report.swift": .unviewed, "Web/logo.png": .viewed]
+        state.viewedFiles["P1"] = ["Sources/Billing/Report.swift": .unviewed, "Package.resolved": .viewed]
         let picture = try #require(NSImage(systemSymbolName: "star", accessibilityDescription: nil)?.tiffRepresentation)
         for source in [DiffImageSource.blob(repository: Self.repository, sha: "d"),
             .file(repository: Self.repository, path: "Web/logo.png", commit: "base")]
@@ -79,7 +79,9 @@ struct DiffOverlayTests {
         return (state, RefreshController(state: state), item, opened)
     }
 
-    private func draw(_ overlay: DiffOverlay, _ name: String) async throws -> NSBitmapImageRep {
+    private func draw(
+        _ overlay: some View, _ name: String, after jump: DiffJump? = nil
+    ) async throws -> NSBitmapImageRep {
         let view = NSHostingView(rootView: overlay)
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 1200, height: 760), styleMask: [.titled],
@@ -89,7 +91,13 @@ struct DiffOverlayTests {
         window.contentView = view
         window.orderFront(nil)
         defer { window.close() }
-        try await Task.sleep(for: .milliseconds(900))
+        try await Task.sleep(for: .milliseconds(500))
+        if let jump {
+            NotificationCenter.default.post(
+                name: .diffJump, object: nil, userInfo: ["jump": jump.rawValue, "pullRequest": "P1"]
+            )
+        }
+        try await Task.sleep(for: .milliseconds(400))
         view.layoutSubtreeIfNeeded()
         let picture = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
         view.cacheDisplay(in: view.bounds, to: picture)
@@ -99,10 +107,10 @@ struct DiffOverlayTests {
 
     private func overlay(
         _ state: AppState, _ controller: RefreshController, _ item: PullRequestItem, _ opened: OpenedDiff,
-        layout: DiffLayout
+        layout: DiffLayout, editor: String? = nil
     ) -> DiffOverlay {
         let around = DiffSurroundings(
-            state: state, controller: controller, item: item, opened: opened, openInEditor: { _, _ in nil }
+            state: state, controller: controller, item: item, opened: opened, openInEditor: { _, _ in editor }
         )
         return DiffOverlay(
             files: around.changes?.files ?? opened.files, pullRequest: opened.url, pullRequestID: "P1",
@@ -119,6 +127,36 @@ struct DiffOverlayTests {
             overlay(state, controller, item, opened, layout: layout), "\(layout)"
         )
         #expect(picture.pixelsWide > 0)
+    }
+
+    @Test("With the keys that open something over it or under it", arguments: [
+        DiffJump.quickOpen, .openInEditor, .nextChange,
+    ])
+    func jumps(jump: DiffJump) async throws {
+        let (state, controller, item, opened) = try state()
+        _ = try await draw(
+            overlay(state, controller, item, opened, layout: .unified, editor: "There is no checkout."),
+            jump.rawValue, after: jump
+        )
+    }
+
+    @Test("A comment with reactions")
+    func reactions() async throws {
+        let (state, controller, _, _) = try state()
+        let comment = IssueComment(
+            id: "C1", author: "mira", avatarURL: nil, createdAt: .now, body: "Looks good.",
+            reactions: [
+                Reaction(kind: .thumbsUp, count: 2, isMine: true), Reaction(kind: .eyes, count: 1, isMine: false),
+            ],
+            canReact: true
+        )
+        let view = CommentBody(comment: comment)
+            .environment(\.conversationWriting, ConversationWriting(
+                state: state, controller: controller, repository: Self.repository
+            ))
+            .padding()
+            .frame(width: 300, height: 120)
+        _ = try await draw(view, "reactions")
     }
 
     @Test("One commit of it, which is read only where it is not the newest")

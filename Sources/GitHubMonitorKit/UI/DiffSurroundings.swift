@@ -96,11 +96,11 @@ struct DiffReadingBar: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Button { jump(.back) } label: { Image(systemName: "chevron.backward") }
+            Button { jump(.back) } label: { Image(systemName: "arrow.backward") }
                 .disabled(trail.history.past.isEmpty)
                 .help("Back to where the last jump started (\u{2318}[)")
                 .accessibilityLabel("Back")
-            Button { jump(.forward) } label: { Image(systemName: "chevron.forward") }
+            Button { jump(.forward) } label: { Image(systemName: "arrow.forward") }
                 .disabled(trail.history.future.isEmpty)
                 .help("Forward again (\u{2318}])")
                 .accessibilityLabel("Forward")
@@ -145,11 +145,10 @@ struct DiffReadingBar: View {
                     Button(title(commit)) { choose(commit.oid, commit.oid) }
                 }
             } label: {
-                Text(verbatim: around.range.map { title($0.first) } ?? "All \(all.count) commits")
+                Text(verbatim: around.range.map { title($0.first, atMost: 40) } ?? "All \(all.count) commits")
             }
             .menuStyle(.borderlessButton)
-            .fixedSize(horizontal: around.range == nil, vertical: true)
-            .frame(maxWidth: 320, alignment: .leading)
+            .fixedSize()
             .help("Read one commit, or several, instead of everything")
         }
     }
@@ -214,7 +213,9 @@ struct DiffReadingBar: View {
         if let range = CommitRange(from: from, to: to, in: around.commits) { around.read(range) }
     }
 
-    private func title(_ commit: PullRequestCommit) -> String {
-        "\(commit.abbreviated) \(commit.headline)"
+    private func title(_ commit: PullRequestCommit, atMost most: Int = 90) -> String {
+        let headline = commit.headline.count > most
+            ? commit.headline.prefix(most) + "\u{2026}" : commit.headline[...]
+        return "\(commit.abbreviated) \(headline)"
     }
 }
