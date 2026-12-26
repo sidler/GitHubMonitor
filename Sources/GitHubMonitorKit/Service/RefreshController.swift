@@ -521,6 +521,9 @@ public final class RefreshController {
             state.listPullRequests = state.listPullRequests.mapValues { items in
                 items.map { $0.id == itemID ? $0.withLabels(labels) : $0 }
             }
+            state.visiting = state.visiting.map {
+                $0.id == itemID ? $0.withLabels(labels) : $0
+            }
             return
         }
         if case .loaded(let detail) = state.issueDetails[itemID] {
@@ -617,6 +620,7 @@ public final class RefreshController {
         state.viewer = nil
         state.hasToken = false
         state.listPullRequests = [:]
+        state.visiting = []
         state.listIssues = [:]
         state.listUnread = [:]
         state.notifications = []
@@ -823,6 +827,9 @@ public final class RefreshController {
             state.listPullRequests = results.pullRequests
             forgetWhatMovedOn()
             state.listIssues = results.issues
+            await visitAgain(service)
+            guard !Task.isCancelled else { return }
+            forgetWhatMovedOn()
             state.listUnread = fetched.unread
             state.listFailures = fetched.failures
             // These rows are GitHub's own account, so whatever it says
@@ -1756,6 +1763,85 @@ public final class RefreshController {
                 await openReview(for: fetch.id, files: await fetch.files?.value)
             }
         }
+    }
+
+    // MARK: - Opening one by its address
+
+    /// Visits still being opened, which a refresh must not tidy away.
+    private var arriving: Set<String> = []
+
+    /// Opens a pull request that need not be in any list.
+    ///
+    /// Answers with its id, and says out loud what went wrong, unlike
+    /// opening a row: somebody typed an address and is waiting for a window.
+    @discardableResult
+    public func openReview(at address: PullRequestAddress) async throws -> String {
+        let known = state.allPullRequests.first {
+            $0.number == address.number
+                && $0.repository.caseInsensitiveCompare(address.repository) == .orderedSame
+        }
+        let item: PullRequestItem
+        if let known {
+            item = known
+        } else {
+            guard let service else { throw GitHubError.noToken }
+            let account = token
+            guard let found = try await service.pullRequest(at: address) else {
+                throw VisitFailure.notFound(address)
+            }
+            item = found
+            // Signed out while it was being asked for.
+            guard token == account, !Task.isCancelled else { throw GitHubError.noToken }
+            state.visiting.removeAll { $0.id == item.id }
+            state.visiting.append(item)
+        }
+
+        guard state.openedDiff(for: item.id) == nil else { return item.id }
+        arriving.insert(item.id)
+        defer { arriving.remove(item.id) }
+        loadDetailIfNeeded(for: item.id)
+        loadReviewThreadsIfNeeded(for: item.id)
+        // One that failed before is asked again: this is a new request.
+        if case .failed = state.changedFiles[item.id] { state.changedFiles[item.id] = nil }
+        let files = await files(for: item.id)?.value
+        if let files, !files.isEmpty {
+            await openReview(for: item.id, files: files)
+            return item.id
+        }
+        state.visiting.removeAll { $0.id == item.id }
+        if case .failed(let why) = state.changedFiles[item.id] { throw VisitFailure.files(why) }
+        throw VisitFailure.empty(address)
+    }
+
+    /// Opens the review of the pull request a notification is about.
+    public func openReview(for notification: NotificationItem) {
+        guard let address = notification.pullRequest,
+            state.itemWork[notification.id]?.isWorking != true
+        else { return }
+        state.itemWork[notification.id] = .working("Opening\u{2026}")
+        accountTask { [weak self] in
+            do {
+                try await self?.openReview(at: address)
+                self?.state.itemWork[notification.id] = nil
+            } catch {
+                guard !Task.isCancelled else { return }
+                self?.state.itemWork[notification.id] = .failed(error.localizedDescription)
+            }
+        }
+    }
+
+    /// Reads the visiting pull requests again and lets go of those whose
+    /// review has been closed.
+    private func visitAgain(_ service: GitHubService) async {
+        let wanted = state.visiting.map(\.id).filter {
+            state.openedDiff(for: $0) != nil || arriving.contains($0)
+        }
+        state.visiting.removeAll { !wanted.contains($0.id) }
+        guard !wanted.isEmpty, let fresh = try? await service.pullRequests(withIDs: wanted),
+            !Task.isCancelled
+        else { return }
+        let byID = Dictionary(fresh.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
+        state.visiting = state.visiting.map { byID[$0.id] ?? $0 }
     }
 
     private func openReview(for id: String, files: [ChangedFile]?) async {
@@ -2998,6 +3084,11 @@ public final class RefreshController {
                 state.listPullRequests[listID]?[index] = row.countingViewerApproval()
                 approvalsApplied.insert(row.id)
             }
+        }
+        for (index, row) in state.visiting.enumerated() where approvedByViewer[row.id] != nil {
+            guard row.viewerReview?.state != .approved else { continue }
+            state.visiting[index] = row.countingViewerApproval()
+            approvalsApplied.insert(row.id)
         }
 
         // The pane lists the reviewers, and it is open behind the diff that

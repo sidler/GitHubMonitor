@@ -33,6 +33,9 @@ struct NotificationDetailView: View {
                 .padding(14)
             }
 
+            if let work = writing?.state.itemWork[item.id] {
+                WorkNote(work: work).padding(.horizontal, 14).padding(.bottom, 6)
+            }
             footer
         }
         .environment(\.conversationWriting, writing)
@@ -78,6 +81,15 @@ struct NotificationDetailView: View {
     private var footer: some View {
         BottomBar {
             HStack {
+                if let writing, item.pullRequest != nil {
+                    Button {
+                        writing.controller.openReview(for: item)
+                    } label: {
+                        Label("Review", systemImage: "plus.forwardslash.minus")
+                    }
+                    .disabled(writing.state.itemWork[item.id]?.isWorking == true)
+                    .help("Read the changes and review them here")
+                }
                 if let url = NotificationLink.browserURL(for: item) {
                     Button {
                         NSWorkspace.shared.open(url)

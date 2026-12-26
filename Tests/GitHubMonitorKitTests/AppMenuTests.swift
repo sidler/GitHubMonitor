@@ -26,7 +26,7 @@ struct AppMenuTests {
             diffLayout: { .unified }, setDiffLayout: { _ in },
             diffPaging: { .scroll }, setDiffPaging: { _ in },
             stepDiffFile: { _ in }, canStepDiffFile: { true },
-            reviewSelection: {}, selectedForReview: { 0 }
+            openPullRequest: {}, reviewSelection: {}, selectedForReview: { 0 }
         )
     }
 
@@ -93,7 +93,7 @@ struct ReviewSelectionMenuTests {
             diffLayout: { .unified }, setDiffLayout: { _ in },
             diffPaging: { .scroll }, setDiffPaging: { _ in },
             stepDiffFile: { _ in }, canStepDiffFile: { true },
-            reviewSelection: {}, selectedForReview: { selected }
+            openPullRequest: {}, reviewSelection: {}, selectedForReview: { selected }
         )
         return main.items.first { $0.submenu?.title == "File" }?.submenu?.items ?? []
     }
@@ -153,7 +153,7 @@ struct DiffStepMenuTests {
             diffLayout: { .unified }, setDiffLayout: { _ in },
             diffPaging: { .scroll }, setDiffPaging: { _ in },
             stepDiffFile: { _ in }, canStepDiffFile: canStep,
-            reviewSelection: {}, selectedForReview: { 0 }
+            openPullRequest: {}, reviewSelection: {}, selectedForReview: { 0 }
         )
         // The View menu is the one that carries them.
         return main.items.first { $0.submenu?.title == "View" }?.submenu?.items ?? []
@@ -212,7 +212,7 @@ struct ChangelogMenuTests {
             diffLayout: { .unified }, setDiffLayout: { _ in },
             diffPaging: { .scroll }, setDiffPaging: { _ in },
             stepDiffFile: { _ in }, canStepDiffFile: { true },
-            reviewSelection: {}, selectedForReview: { 0 }
+            openPullRequest: {}, reviewSelection: {}, selectedForReview: { 0 }
         )
         return (main.items.first?.submenu?.items ?? [])
             .first { $0.title.hasPrefix("What's New") }

@@ -29,6 +29,7 @@ enum AppMenu {
         setDiffPaging: @escaping (DiffPaging) -> Void,
         stepDiffFile: @escaping (Int) -> Void,
         canStepDiffFile: @escaping () -> Bool,
+        openPullRequest: @escaping () -> Void,
         reviewSelection: @escaping () -> Void,
         selectedForReview: @escaping () -> Int
     ) -> NSMenu {
@@ -41,7 +42,10 @@ enum AppMenu {
             unseenChangelog: unseenChangelog
         ))
         main.addItem(
-            fileMenu(reviewSelection: reviewSelection, selectedForReview: selectedForReview)
+            fileMenu(
+                openPullRequest: openPullRequest,
+                reviewSelection: reviewSelection, selectedForReview: selectedForReview
+            )
         )
         main.addItem(editMenu())
         main.addItem(viewMenu(
@@ -146,11 +150,16 @@ enum AppMenu {
     }
 
     private static func fileMenu(
+        openPullRequest: @escaping () -> Void,
         reviewSelection: @escaping () -> Void,
         selectedForReview: @escaping () -> Int
     ) -> NSMenuItem {
         let item = NSMenuItem()
         let menu = NSMenu(title: "File")
+
+        menu.addItem(ActionItem(
+            title: "Open Pull Request\u{2026}", keyEquivalent: "o", action: openPullRequest
+        ))
 
         // One tab per selected row. Named for how many there are, because
         // a command that opens twelve windows should say twelve before it

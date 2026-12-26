@@ -168,6 +168,10 @@ public final class AppState {
     /// Two dictionaries rather than one of a mixed type: a list shows one
     /// kind of thing, and every view that reads these already knows which.
     public var listPullRequests: [String: [PullRequestItem]] = [:]
+    /// Pull requests opened by their address, which no list has to hold.
+    /// Kept while their review is open, and part of `allPullRequests` for
+    /// as long: a review asks its pull request for everything it offers.
+    public var visiting: [PullRequestItem] = []
     public var listIssues: [String: [IssueItem]] = [:]
     public var notifications: [NotificationItem] = []
     public var loadState: LoadState = .idle {
@@ -776,7 +780,8 @@ public final class AppState {
     /// and in the workload chart.
     public var allPullRequests: [PullRequestItem] {
         var seen = Set<String>()
-        return listPullRequests.values.flatMap { $0 }.filter { seen.insert($0.id).inserted }
+        return (listPullRequests.values.flatMap { $0 } + visiting)
+            .filter { seen.insert($0.id).inserted }
     }
 
     public var allIssues: [IssueItem] {

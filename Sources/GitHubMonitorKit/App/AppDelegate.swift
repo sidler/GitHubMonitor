@@ -7,6 +7,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     private var refreshController: RefreshController?
     /// Held here because the notification centre does not hold it.
     private var notificationResponder: NotificationResponder?
+    /// Links that arrived before the account was read.
+    private var linksWaiting: [URL] = []
+    private var started = false
     private let state = AppState(settings: Settings())
 
     public override init() {
@@ -118,6 +121,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
                 else { return false }
                 return !(NSApp.keyWindow?.firstResponder is NSTextView)
             },
+            openPullRequest: { windowController.askForPullRequest() },
             reviewSelection: { [state] in
                 refresh.openReviews(for: state.orderedMarkedPullRequestIDs)
             },
@@ -141,9 +145,13 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             Task {
                 // Without a token there is nothing to show and nowhere to go,
                 // so put the user in front of the token field straight away.
-                if await refresh.start() == false {
-                    windowController.show(selecting: .settings)
-                }
+                let isSignedIn = await refresh.start()
+                if !isSignedIn { windowController.show(selecting: .settings) }
+                // Clicked while the app was not running: macOS hands over
+                // the link before there is an account to open it with.
+                started = true
+                if isSignedIn { linksWaiting.forEach { windowController.open(link: $0) } }
+                linksWaiting = []
             }
         }
 
@@ -281,6 +289,17 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
         }
+    }
+
+    /// `githubmonitor://open?url=…`, from a browser, a script or a launcher.
+    ///
+    /// All a link can do is open a review to read, so it needs no asking.
+    public func application(_ application: NSApplication, open urls: [URL]) {
+        guard started, let windows = mainWindowController else {
+            linksWaiting += urls
+            return
+        }
+        urls.forEach { windows.open(link: $0) }
     }
 
     /// Quitting with words still in a box asks first, the same way

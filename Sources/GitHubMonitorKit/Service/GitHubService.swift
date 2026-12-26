@@ -109,6 +109,24 @@ public struct GitHubService: Sendable {
         )
     }
 
+    /// One pull request, asked for by name. Nil where there is none, or
+    /// none this account may see: GitHub does not say which.
+    public func pullRequest(at address: PullRequestAddress) async throws -> PullRequestItem? {
+        let parts = address.repository.split(separator: "/").map(String.init)
+        guard parts.count == 2 else { return nil }
+        let payload = try await client.graphQL(
+            VisitQuery.document,
+            variables: ["owner": parts[0], "name": parts[1], "number": address.number]
+        )
+        return VisitQuery.item(from: payload)
+    }
+
+    public func pullRequests(withIDs ids: [String]) async throws -> [PullRequestItem] {
+        VisitQuery.items(
+            from: try await client.graphQL(VisitQuery.againDocument, variables: ["ids": ids])
+        )
+    }
+
     /// The extra detail behind one pull request, fetched when its row is
     /// opened rather than for the whole list.
     public func pullRequestDetail(id: String) async throws -> PullRequestDetail {

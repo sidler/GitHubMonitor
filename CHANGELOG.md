@@ -25,6 +25,9 @@ What changed in each released version. The app shows this file itself, under
 - **Answer where you read it** — comment on issues, pull requests and mentions
   from their pane, and change what you have already sent.
 - **Issues to close and assign** — from the pane, without the browser.
+- **Any pull request by its link** — ⌘O opens a review of one that is in none
+  of your lists, and *Review* does so from a mention. Links beginning
+  `githubmonitor://open?url=` do it from outside.
 
 ## 2.19.2
 

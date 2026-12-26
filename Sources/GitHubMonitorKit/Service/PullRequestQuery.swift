@@ -102,73 +102,78 @@ public enum PullRequestQuery {
     fragment Results on SearchResultItemConnection {
       nodes {
         ... on PullRequest {
-          id
-          number
-          title
-          isDraft
-          state
+    \(rowFields)
+        }
+      }
+    }
+    """
+
+    /// What a row is made of, whichever way the pull request was found.
+    static let rowFields = """
+    id
+    number
+    title
+    isDraft
+    state
+    createdAt
+    updatedAt
+    url
+    reviewDecision
+    # Worked out in the background by GitHub: a pull request opened a
+    # moment ago answers UNKNOWN and carries a real answer on a later
+    # refresh, which is why nothing is drawn for that case.
+    mergeable
+    # What approving from here needs to know before it offers to.
+    # All four are plain fields on the pull request, so the search
+    # still costs one point.
+    headRefOid
+    viewerDidAuthor
+    viewerLatestReview { state submittedAt }
+    autoMergeRequest { enabledAt }
+    repository { nameWithOwner }
+    author { login avatarUrl }
+    # The same ten a row shows for an issue. A search costs one point
+    # whatever it carries back per node, so this is free; what it is
+    # not free of is room on the line, which is why the row puts them
+    # where it does.
+    labels(first: \(IssueQuery.labelLimit)) { nodes { id name color } }
+    commits(last: 1) {
+      nodes { commit { statusCheckRollup { state } } }
+    }
+    # One entry per reviewer who has an opinion, so these are people
+    # rather than review events. Ten of them: a pull request with
+    # more approvals than that does not exist here, and every extra
+    # node is charged against the hourly GraphQL budget on every
+    # refresh of every list.
+    latestOpinionatedReviews(first: 10) {
+      nodes { state }
+    }
+    # Outstanding requests are a plain count, which costs nothing.
+    reviewRequests { totalCount }
+    # The issues GitHub itself says this closes -- the "Closes #12"
+    # line and anything linked by hand in the sidebar. Five: a pull
+    # request answering more than that is a sweep, and the rest are
+    # reported as a count.
+    closingIssuesReferences(first: \(ItemLinkParser.limit)) {
+      totalCount
+      nodes {
+        number
+        title
+        url
+        repository { nameWithOwner }
+      }
+    }
+    # When the review was asked of this person, which is the only
+    # honest answer to "how long has this been waiting on me". The
+    # last ten: a pull request re-requested more often than that has
+    # other problems. Measured against the API, this connection adds
+    # nothing to the cost -- a search is one point whatever it
+    # carries back per node.
+    timelineItems(last: 10, itemTypes: [REVIEW_REQUESTED_EVENT]) {
+      nodes {
+        ... on ReviewRequestedEvent {
           createdAt
-          updatedAt
-          url
-          reviewDecision
-          # Worked out in the background by GitHub: a pull request opened a
-          # moment ago answers UNKNOWN and carries a real answer on a later
-          # refresh, which is why nothing is drawn for that case.
-          mergeable
-          # What approving from here needs to know before it offers to.
-          # All four are plain fields on the pull request, so the search
-          # still costs one point.
-          headRefOid
-          viewerDidAuthor
-          viewerLatestReview { state submittedAt }
-          autoMergeRequest { enabledAt }
-          repository { nameWithOwner }
-          author { login avatarUrl }
-          # The same ten a row shows for an issue. A search costs one point
-          # whatever it carries back per node, so this is free; what it is
-          # not free of is room on the line, which is why the row puts them
-          # where it does.
-          labels(first: \(IssueQuery.labelLimit)) { nodes { id name color } }
-          commits(last: 1) {
-            nodes { commit { statusCheckRollup { state } } }
-          }
-          # One entry per reviewer who has an opinion, so these are people
-          # rather than review events. Ten of them: a pull request with
-          # more approvals than that does not exist here, and every extra
-          # node is charged against the hourly GraphQL budget on every
-          # refresh of every list.
-          latestOpinionatedReviews(first: 10) {
-            nodes { state }
-          }
-          # Outstanding requests are a plain count, which costs nothing.
-          reviewRequests { totalCount }
-          # The issues GitHub itself says this closes -- the "Closes #12"
-          # line and anything linked by hand in the sidebar. Five: a pull
-          # request answering more than that is a sweep, and the rest are
-          # reported as a count.
-          closingIssuesReferences(first: \(ItemLinkParser.limit)) {
-            totalCount
-            nodes {
-              number
-              title
-              url
-              repository { nameWithOwner }
-            }
-          }
-          # When the review was asked of this person, which is the only
-          # honest answer to "how long has this been waiting on me". The
-          # last ten: a pull request re-requested more often than that has
-          # other problems. Measured against the API, this connection adds
-          # nothing to the cost -- a search is one point whatever it
-          # carries back per node.
-          timelineItems(last: 10, itemTypes: [REVIEW_REQUESTED_EVENT]) {
-            nodes {
-              ... on ReviewRequestedEvent {
-                createdAt
-                requestedReviewer { ... on User { login } }
-              }
-            }
-          }
+          requestedReviewer { ... on User { login } }
         }
       }
     }
