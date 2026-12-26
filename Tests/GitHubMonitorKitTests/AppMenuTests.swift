@@ -155,6 +155,7 @@ struct DiffStepMenuTests {
             diffLayout: { .unified }, setDiffLayout: { _ in },
             diffPaging: { .scroll }, setDiffPaging: { _ in },
             stepDiffFile: { _ in }, canStepDiffFile: canStep,
+            jumpInDiff: { _ in }, canJumpInDiff: { true },
             openPullRequest: {}, reviewSelection: {}, selectedForReview: { 0 }
         )
         // The View menu is the one that carries them.
