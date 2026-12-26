@@ -112,6 +112,10 @@ struct PullRequestDetailView: View {
     @ViewBuilder
     private var mergeNote: some View {
         if let writing {
+            if let work = writing.state.pullRequestWork[item.id] { workNote(work) }
+            if item.isAutoMergeArmed, item.state == .open {
+                note("Merges by itself once everything it needs has passed.", "bolt.badge.clock")
+            }
             let refusal = writing.state.merging.message(for: item.id)
             if let note = refusal ?? MergeQuery.blocker(for: item) {
                 HStack(alignment: .firstTextBaseline, spacing: 5) {
@@ -126,6 +130,38 @@ struct PullRequestDetailView: View {
                 .padding(.horizontal, 14)
                 .padding(.bottom, 6)
             }
+        }
+    }
+
+    private func note(_ text: String, _ symbol: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 5) {
+            Image(systemName: symbol)
+            Text(text)
+            Spacer(minLength: 0)
+        }
+        .font(.caption)
+        .foregroundStyle(Color(nsColor: .secondaryLabelColor))
+        .padding(.horizontal, 14)
+        .padding(.bottom, 6)
+    }
+
+    /// What was asked of GitHub from the menu and how it stands, in the
+    /// same place the merge button says it.
+    @ViewBuilder
+    private func workNote(_ work: PullRequestWork) -> some View {
+        switch work {
+        case .working(let what):
+            HStack(spacing: 6) {
+                ProgressView().controlSize(.mini)
+                Text(what)
+                Spacer(minLength: 0)
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 14)
+            .padding(.bottom, 6)
+        case .failed(let why):
+            note(why, "exclamationmark.triangle").foregroundStyle(Ink.orange)
         }
     }
 
@@ -247,7 +283,15 @@ struct PullRequestDetailView: View {
                     Label("Open on GitHub", systemImage: "arrow.up.forward.square")
                 }
                 Spacer()
-                if let writing { mergeButton(writing) }
+                if let writing {
+                    mergeButton(writing)
+                    if case .loaded(let loaded) = detail {
+                        PullRequestActionsMenu(
+                            item: item, abilities: loaded.abilities, base: detailBase,
+                            writing: writing
+                        )
+                    }
+                }
                 Button(action: reload) {
                     Image(systemName: "arrow.clockwise")
                 }
@@ -566,31 +610,30 @@ struct PullRequestDetailView: View {
             } else {
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(detail.checks) { check in
-                        HStack(spacing: 7) {
-                            Image(systemName: check.status.symbolName)
-                                // A step above the row text: the result is
-                                // what is being scanned for, the name only
-                                // says which check produced it.
-                                .font(.body)
-                                .foregroundStyle(tint(for: check.status))
-                            Text(check.name)
-                                .lineLimit(1)
-                                .help(check.name)
-                            Spacer(minLength: 0)
-                        }
-                        .font(.callout)
+                        CheckRow(check: check, writing: writing)
                     }
                 }
             }
         } header: {
             // The summary is the point: 3 of 24 failing is the number that
             // decides whether this pull request is worth reviewing now.
-            sectionTitle(
-                "Checks",
-                trailing: detail.checks.isEmpty
-                    ? nil
-                    : summary(of: detail)
-            )
+            sectionTitle("Checks") {
+                if !detail.checks.isEmpty {
+                    Text(summary(of: detail))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                if let writing, item.state == .open,
+                    !CheckQuery.failedRuns(of: detail.checks, in: item.repository).isEmpty {
+                    Button { writing.controller.rerunFailedChecks(of: item) } label: {
+                        Image(systemName: "arrow.clockwise")
+                    }
+                    .buttonStyle(.accessoryBar)
+                    .disabled(writing.state.pullRequestWork[item.id]?.isWorking == true)
+                    .help("Run the failed checks again")
+                    .accessibilityLabel("Run the failed checks again")
+                }
+            }
         }
     }
 
@@ -725,8 +768,6 @@ struct PullRequestDetailView: View {
     // There used to be a second copy of the first one here, and it had
     // already drifted: this one stayed on the system's own green, which
     // is too light to read at this size.
-    private func tint(for status: ChecksStatus) -> Color { status.tint }
-
     private func tint(for state: ReviewState) -> Color { state.tint }
 }
 

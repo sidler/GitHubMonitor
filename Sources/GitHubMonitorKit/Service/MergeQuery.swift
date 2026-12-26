@@ -91,19 +91,22 @@ public enum MergeQuery {
             throw GitHubError.decoding("pull request not found")
         }
 
-        let repository = node["repository"] as? [String: Any] ?? [:]
-        var methods: [Method] = []
-        if repository["mergeCommitAllowed"] as? Bool == true { methods.append(.merge) }
-        if repository["squashMergeAllowed"] as? Bool == true { methods.append(.squash) }
-        if repository["rebaseMergeAllowed"] as? Bool == true { methods.append(.rebase) }
-
         return Readiness(
             commit: commit,
             isMerged: node["merged"] as? Bool ?? false,
             isClosed: node["closed"] as? Bool ?? false,
             mergeStatus: PullRequestParser.mergeStatus(node["mergeable"] as? String),
-            methods: methods
+            methods: methods(from: node["repository"] as? [String: Any] ?? [:])
         )
+    }
+
+    /// The ways a repository allows, in the order GitHub lists them.
+    static func methods(from repository: [String: Any]) -> [Method] {
+        var methods: [Method] = []
+        if repository["mergeCommitAllowed"] as? Bool == true { methods.append(.merge) }
+        if repository["squashMergeAllowed"] as? Bool == true { methods.append(.squash) }
+        if repository["rebaseMergeAllowed"] as? Bool == true { methods.append(.rebase) }
+        return methods
     }
 
     /// What the app already knows to be in the way, before anything is

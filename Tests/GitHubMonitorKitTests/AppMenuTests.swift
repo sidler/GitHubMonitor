@@ -180,7 +180,7 @@ struct DiffStepMenuTests {
     /// word-left in the box where a review remark is written.
     @Test("Disabled where there is nothing to step through")
     func disabled() throws {
-        let item = try #require(item("Next File", canStep: { false }))
+        let item = try #require(self.item("Next File", canStep: { false }))
         let validator = try #require(item as? NSMenuItemValidation)
         #expect(!validator.validateMenuItem(item))
 

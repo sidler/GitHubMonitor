@@ -18,6 +18,10 @@ What changed in each released version. The app shows this file itself, under
 - **Notifications** — switch them on per list under Settings → Lists: new
   review requests and mentions, and reviews and failed checks on your own pull
   requests. A click opens what it is about.
+- **Failed checks explain themselves** — a check opens its log, says what went
+  wrong, and the failed jobs of GitHub Actions can be run again.
+- **Merge when ready** — turn auto-merge on and off, update the branch, and
+  switch between draft and ready, from the menu beside *Merge*.
 
 ## 2.19.2
 

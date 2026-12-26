@@ -13,11 +13,24 @@ public struct CheckRun: Identifiable, Hashable, Sendable {
     public let id: String
     public let name: String
     public let status: ChecksStatus
+    /// Where its log is.
+    public let url: URL?
+    /// What it says about itself in a line, where it does.
+    public let note: String?
+    /// The node its complaints can be asked of. Nil for a commit status,
+    /// which has none, and has said all it has to say in its note.
+    public let runID: String?
 
-    public init(id: String? = nil, name: String, status: ChecksStatus) {
+    public init(
+        id: String? = nil, name: String, status: ChecksStatus, url: URL? = nil,
+        note: String? = nil, runID: String? = nil
+    ) {
         self.id = id ?? name
         self.name = name
         self.status = status
+        self.url = url
+        self.note = note
+        self.runID = runID
     }
 }
 
@@ -201,6 +214,8 @@ public struct PullRequestDetail: Hashable, Sendable {
     /// How many commits it stands on, which comes free with this query.
     /// The commits themselves are read only when somebody asks.
     public let commitCount: Int
+    /// What this person may do to it.
+    public let abilities: PullRequestAbilities
 
     public init(
         headBranch: String,
@@ -217,8 +232,10 @@ public struct PullRequestDetail: Hashable, Sendable {
         reviewers: [ReviewerStatus],
         summaries: [ReviewSummary] = [],
         labels: [IssueLabel] = [],
-        commitCount: Int = 0
+        commitCount: Int = 0,
+        abilities: PullRequestAbilities = PullRequestAbilities()
     ) {
+        self.abilities = abilities
         self.commitCount = commitCount
         self.labels = labels
         self.headBranch = headBranch
@@ -276,7 +293,10 @@ extension Array where Element == CheckRun {
         var seen: Set<String> = []
         return enumerated().map { offset, run in
             guard !seen.insert(run.id).inserted else { return run }
-            return CheckRun(id: "\(run.id)#\(offset)", name: run.name, status: run.status)
+            return CheckRun(
+                id: "\(run.id)#\(offset)", name: run.name, status: run.status,
+                url: run.url, note: run.note, runID: run.runID
+            )
         }
     }
 }

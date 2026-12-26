@@ -437,6 +437,10 @@ public final class AppState {
     /// Where an approval stands, for the one pull request being approved.
     public var approval: ApprovalState = .idle
     public var merging: MergeState = .idle
+    /// What is being done to a pull request from its pane, by its id.
+    public var pullRequestWork: [String: PullRequestWork] = [:]
+    /// Why checks failed, by the check's id, for the ones somebody opened.
+    public var checkProblems: [String: CheckProblemsState] = [:]
     /// Reviews somebody is part way through writing, by pull request.
     ///
     /// Also on disk: these are the one thing in this app that is not a

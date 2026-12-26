@@ -3,8 +3,8 @@ import Testing
 
 @testable import GitHubMonitorKit
 
-@Suite("Running a program")
-struct ShellTests {
+@Suite("Handing a program its input")
+struct ShellInputTests {
     private let shell = URL(fileURLWithPath: "/bin/sh")
 
     /// The whole of a review's material goes to a program that may refuse

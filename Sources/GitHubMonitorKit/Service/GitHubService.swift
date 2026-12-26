@@ -404,6 +404,32 @@ public struct GitHubService: Sendable {
         )
     }
 
+    /// Does one of the things a pull request's pane offers.
+    public func perform(
+        _ action: PullRequestAction, on pullRequestID: String, head: String?
+    ) async throws {
+        let request = action.request(pullRequestID: pullRequestID, head: head)
+        _ = try await client.graphQL(request.document, variables: request.variables)
+    }
+
+    /// What a check complained about.
+    public func problems(
+        ofCheck id: String
+    ) async throws -> (problems: [CheckProblem], summary: String?) {
+        CheckQuery.problems(
+            from: try await client.graphQL(CheckQuery.document, variables: ["id": id])
+        )
+    }
+
+    /// Starts the failed jobs of a workflow run again, and what depends on
+    /// them. REST, because GraphQL has no such thing.
+    public func rerunFailedJobs(inRepository repository: String, run: Int) async throws {
+        guard let url = CheckQuery.rerunURL(repository: repository, run: run) else {
+            throw GitHubError.decoding("repository is not owner/name: \(repository)")
+        }
+        _ = try await client.post(url, body: [:])
+    }
+
     /// One picture from a body, fetched with the account's token.
     ///
     /// `github.com/user-attachments/...` is not an API endpoint and is

@@ -640,6 +640,8 @@ public final class RefreshController {
         state.openedDiffs = []
         state.approval = .idle
         state.merging = .idle
+        state.pullRequestWork = [:]
+        state.checkProblems = [:]
         // A repository's labels and the people who may be named in it are
         // as much the account's business as anything else here: on a
         // private repository both are a list of a team's work and a list
@@ -2592,6 +2594,89 @@ public final class RefreshController {
         } catch {
             state.merging = .failed(pullRequestID: item.id, message: error.localizedDescription)
             return false
+        }
+    }
+
+    // MARK: - The pull request's own switches
+
+    /// Does something to a pull request, and reads it again afterwards.
+    ///
+    /// Bound to the commit the row shows. Where somebody has pushed since,
+    /// GitHub refuses, and says why.
+    public func perform(_ action: PullRequestAction, on item: PullRequestItem) {
+        work(on: item, saying: action.progress) { service in
+            try await service.perform(action, on: item.id, head: item.headCommit)
+        }
+    }
+
+    /// Runs the failed checks of a pull request again.
+    public func rerunFailedChecks(of item: PullRequestItem) {
+        guard case .loaded(let detail) = state.pullRequestDetails[item.id] else { return }
+        let runs = CheckQuery.failedRuns(of: detail.checks, in: item.repository)
+        guard !runs.isEmpty else { return }
+        work(on: item, saying: "Starting the failed checks again\u{2026}") { service in
+            for run in runs {
+                try await service.rerunFailedJobs(inRepository: item.repository, run: run)
+            }
+        }
+    }
+
+    private func work(
+        on item: PullRequestItem, saying what: String,
+        _ request: @escaping @Sendable (GitHubService) async throws -> Void
+    ) {
+        guard state.pullRequestWork[item.id]?.isWorking != true else { return }
+        guard let service else {
+            state.pullRequestWork[item.id] = .failed(GitHubError.noToken.localizedDescription)
+            return
+        }
+        state.pullRequestWork[item.id] = .working(what)
+        accountTask { [weak self] in
+            do {
+                try await request(service)
+                // GitHub takes the request at once and does the work after:
+                // a merge commit is made, a run is put in its queue. Read
+                // straight away, everything would still look as it was.
+                try? await Task.sleep(for: .seconds(2))
+                guard let self, !Task.isCancelled else { return }
+                await refresh()
+                await readDetailAgain(for: item.id)
+                state.pullRequestWork[item.id] = nil
+            } catch {
+                guard let self, !Task.isCancelled else { return }
+                Log.api.error("action failed: \(error.localizedDescription, privacy: .public)")
+                state.pullRequestWork[item.id] = .failed(error.localizedDescription)
+            }
+        }
+    }
+
+    /// Reads a pull request's detail without taking the old one away first,
+    /// so the pane changes where something changed and stays where it is.
+    private func readDetailAgain(for id: String) async {
+        guard let service, let detail = try? await service.pullRequestDetail(id: id),
+            !Task.isCancelled, state.pullRequest(withID: id) != nil
+        else { return }
+        state.pullRequestDetails[id] = .loaded(detail)
+        applyOwnApprovals()
+    }
+
+    /// Asks a failed check what was wrong, unless it has said already.
+    public func loadProblems(of check: CheckRun) {
+        guard let id = check.runID, let service else { return }
+        switch state.checkProblems[check.id] {
+        case .loading, .loaded: return
+        case .failed, nil: break
+        }
+        state.checkProblems[check.id] = .loading
+        accountTask { [weak self] in
+            do {
+                let answer = try await service.problems(ofCheck: id)
+                guard let self, !Task.isCancelled else { return }
+                state.checkProblems[check.id] = .loaded(answer.problems, summary: answer.summary)
+            } catch {
+                guard let self, !Task.isCancelled else { return }
+                state.checkProblems[check.id] = .failed(error.localizedDescription)
+            }
         }
     }
 
