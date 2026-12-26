@@ -148,7 +148,8 @@ public enum PullRequestParser {
         else { return nil }
         return ViewerReview(
             state: ReviewState(apiValue: raw),
-            submittedAt: GitHubDate.optional(from: review["submittedAt"] as? String)
+            submittedAt: GitHubDate.optional(from: review["submittedAt"] as? String),
+            commit: (review["commit"] as? [String: Any])?["oid"] as? String
         )
     }
 

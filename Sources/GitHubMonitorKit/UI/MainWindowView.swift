@@ -360,11 +360,15 @@ struct ContentColumn: View {
                     description: Text(emptyReason(
                         state.selectedDraftCount > 0 && !list.includeDrafts
                             ? "Only drafts match; switch them on above to see them."
-                            : "No pull request matches this list's search."
+                            : state.selectedPutOff(in: list).isEmpty
+                                ? "No pull request matches this list's search."
+                                : "Everything here has been put off."
                     ))
                 )
             }
         }
+        PutOffBar(state: state, controller: controller, list: list)
+            .id(list.id)
         }
     }
 
@@ -480,6 +484,12 @@ struct ContentColumn: View {
             wanted.count > 1 ? "Review \(wanted.count) Pull Requests" : "Review"
         ) {
             controller.openReviews(for: wanted)
+        }
+        Menu(wanted.count > 1 ? "Put Off \(wanted.count) Pull Requests" : "Put Off") {
+            ForEach(PutOff.Choice.allCases, id: \.self) { choice in
+                Button(choice.label) { controller.putOff(wanted, choice) }
+                    .disabled(choice.putOff(item) == nil)
+            }
         }
         Divider()
         Button("Open on GitHub") { NSWorkspace.shared.open(item.url) }
@@ -1117,7 +1127,10 @@ struct InspectorColumn: View {
                 viewer: state.viewer?.login,
                 reload: { controller.reloadThread(for: item) },
                 markRead: { Task { await controller.markRead(item) } },
-                close: { controller.closeInspector() }
+                close: { controller.closeInspector() },
+                writing: ConversationWriting(
+                    state: state, controller: controller, repository: item.repository
+                )
             )
         } else if state.selectedList?.content == .issues, let item = state.inspectedIssue {
             IssueDetailView(
@@ -1147,7 +1160,7 @@ struct InspectorColumn: View {
                     // query carries every comment body, and this is the
                     // first moment anybody will read them.
                     controller.loadReviewThreadsIfNeeded(for: item.id)
-                    state.openDiff(OpenedDiff(
+                    controller.open(OpenedDiff(
                         pullRequestID: item.id, path: file.path, files: files,
                         url: item.url, commit: item.headCommit
                     ))

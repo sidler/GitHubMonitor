@@ -322,7 +322,7 @@ enum FullReviewWords {
 
     static func name(_ kind: FullReviewStep.Kind) -> String {
         switch kind {
-        case .ticket: "Reading the ticket"
+        case .ticket: "Reading the ticket and the discussion"
         case .cloning: "Cloning the repository"
         case .fetching: "Fetching the pull request"
         case .checkingOut: "Checking out its commit"

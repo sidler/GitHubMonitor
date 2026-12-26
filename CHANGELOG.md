@@ -3,6 +3,39 @@
 What changed in each released version. The app shows this file itself, under
 *GitHub Monitor → What's New*.
 
+## Unreleased
+
+- **A push no longer blocks your review** — unsent remarks move to the new
+  commit with their lines; those that lost theirs are listed, to keep as a
+  note or delete.
+- **Discard a review** — everything written and not sent goes with one press
+  on the conversation page.
+- **Only what is new since your review** — a pull request pushed to after you
+  reviewed it can be narrowed to those changes, and widened again.
+- **Full review knows what was already said** — it reads the open and settled
+  conversations and your unsent remarks, repeats none of them, and says which
+  open points the code now answers.
+- **A brief per repository** — what to add to the full review's brief in one
+  repository, under Settings → Full Review.
+- **Notifications** — switch them on per list under Settings → Lists: new
+  review requests and mentions, and reviews and failed checks on your own pull
+  requests. A click opens what it is about.
+- **Failed checks explain themselves** — a check opens its log, says what went
+  wrong, and the failed jobs of GitHub Actions can be run again.
+- **Merge when ready** — turn auto-merge on and off, update the branch, and
+  switch between draft and ready, from the menu beside *Merge*.
+- **Answer where you read it** — comment on issues, pull requests and mentions
+  from their pane, and change what you have already sent.
+- **Issues to close and assign** — from the pane, without the browser.
+- **Any pull request by its link** — ⌘O opens a review of one that is in none
+  of your lists, and *Review* does so from a mention. Links beginning
+  `githubmonitor://open?url=` do it from outside.
+- **Not now** — right-click a pull request to put it off until tomorrow, next
+  week or the next push; a line under the list says how many are waiting.
+- **Through a review by keyboard** — ⌃⌘↓ and ⌃⌘↑ go to the next open
+  conversation, ⌃⌘→ to the next unviewed file, and ⌃⌘V ticks a file and moves
+  on.
+
 ## 2.19.2
 
 - **⌘F searches the selection** — words selected in the diff become the

@@ -206,14 +206,21 @@ public struct IssueComment: Identifiable, Hashable, Sendable {
     public let author: String
     public let avatarURL: URL?
     public let createdAt: Date
-    public let body: String
+    public internal(set) var body: String
+    /// How it is changed, where it is one's own to change. Nil leaves it
+    /// something to read, which is what everybody else's are.
+    public var editing: ConversationQuery.Kind?
 
-    public init(id: String, author: String, avatarURL: URL?, createdAt: Date, body: String) {
+    public init(
+        id: String, author: String, avatarURL: URL?, createdAt: Date, body: String,
+        editing: ConversationQuery.Kind? = nil
+    ) {
         self.id = id
         self.author = author
         self.avatarURL = avatarURL
         self.createdAt = createdAt
         self.body = body
+        self.editing = editing
     }
 }
 
@@ -258,47 +265,36 @@ public struct IssueDetail: Hashable, Sendable {
     /// Here as well as on the row because the row's list is cut to what
     /// fits a line, and a pane that offers to change them has to be
     /// looking at all of them.
-    public let labels: [IssueLabel]
+    public private(set) var labels: [IssueLabel]
 
     /// The same detail with a different set of labels, for showing a
     /// change before GitHub has confirmed it.
     public func withLabels(_ labels: [IssueLabel]) -> IssueDetail {
-        IssueDetail(
-            body: body,
-            comments: comments,
-            totalComments: totalComments,
-            labels: labels,
-            subIssues: subIssues,
-            progress: progress,
-            parent: parent,
-            state: state,
-            assignees: assignees,
-            projects: projects
-        )
+        var changed = self
+        changed.labels = labels
+        return changed
     }
 
     /// The same detail with the boards in different columns, for showing
     /// a move before GitHub has confirmed it.
     public func withProjects(_ projects: [LinkedProject]) -> IssueDetail {
-        IssueDetail(
-            body: body,
-            comments: comments,
-            totalComments: totalComments,
-            labels: labels,
-            subIssues: subIssues,
-            progress: progress,
-            parent: parent,
-            state: state,
-            assignees: assignees,
-            projects: projects
-        )
+        var changed = self
+        changed.projects = projects
+        return changed
+    }
+
+    /// The same detail given to these people.
+    public func withAssignees(_ assignees: [String]) -> IssueDetail {
+        var changed = self
+        changed.assignees = assignees
+        return changed
     }
     /// The newest comments, oldest of those first, so the thread reads
     /// downwards the way it does on GitHub.
-    public let comments: [IssueComment]
+    public internal(set) var comments: [IssueComment]
     /// Every comment, including the ones not fetched -- the pane says so
     /// rather than pretending the thread is as short as what it shows.
-    public let totalComments: Int
+    public internal(set) var totalComments: Int
     /// The issues filed under this one, in the order GitHub lists them --
     /// which is the order somebody put them in, not any sort of ours.
     public let subIssues: [RelatedIssue]
@@ -317,9 +313,13 @@ public struct IssueDetail: Hashable, Sendable {
     /// may be any state at all.
     public let state: LinkedSummary.State
     /// Who it is on, empty where nobody has been named.
-    public let assignees: [String]
+    public private(set) var assignees: [String]
     /// The boards it sits on, where the token may read them.
-    public let projects: [LinkedProject]
+    public private(set) var projects: [LinkedProject]
+    /// The node a comment is written on. Known from the row for an issue in
+    /// a list; a conversation reached through a notification has only this.
+    public let subjectID: String?
+    public let abilities: IssueAbilities
 
     public init(
         body: String,
@@ -331,8 +331,12 @@ public struct IssueDetail: Hashable, Sendable {
         parent: RelatedIssue? = nil,
         state: LinkedSummary.State = .open,
         assignees: [String] = [],
-        projects: [LinkedProject] = []
+        projects: [LinkedProject] = [],
+        subjectID: String? = nil,
+        abilities: IssueAbilities = IssueAbilities()
     ) {
+        self.subjectID = subjectID
+        self.abilities = abilities
         self.body = body
         self.labels = labels
         self.comments = comments

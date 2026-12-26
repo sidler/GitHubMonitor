@@ -3,17 +3,18 @@ import Foundation
 /// One remark somebody has written but not sent.
 public struct DraftComment: Identifiable, Hashable, Sendable, Codable {
     public let id: UUID
-    public let path: String
+    /// Changed only by `moved`, when a push renames or shifts the lines.
+    public private(set) var path: String
     /// The line in the file its side names, which is what GitHub wants
     /// when the review is finally sent.
-    public let line: Int
+    public private(set) var line: Int
     /// The first line of the block, where the remark is about more than
     /// one. Nil for a remark about a single line, which is most of them.
     ///
     /// GitHub anchors a block at its last line and carries the first as
     /// `startLine`, so `line` means the same thing either way and
     /// everything that places a remark keeps working unchanged.
-    public let startLine: Int?
+    public private(set) var startLine: Int?
     public let side: ReviewThread.Side
     /// The conversation this answers, where it answers one.
     ///
@@ -35,6 +36,12 @@ public struct DraftComment: Identifiable, Hashable, Sendable, Codable {
     /// decodes rather than throwing, so nobody's half-written review is
     /// thrown away by an update.
     public let suggested: Bool?
+    /// What the lines said when this was written, so a push does not lose
+    /// it. Nil for a reply, and in a draft written before it was kept.
+    public private(set) var code: RemarkedCode?
+    /// Whether a push took its lines away. Such a remark is drawn on no
+    /// line and must not be sent as it stands.
+    public private(set) var adrift: Bool?
 
     public var isReply: Bool { replyTo != nil }
     /// The lines it is about, first to last.
@@ -43,6 +50,7 @@ public struct DraftComment: Identifiable, Hashable, Sendable, Codable {
     /// Said in the row the remark is drawn in, so nothing goes out that
     /// somebody has not read.
     public var isSuggested: Bool { suggested == true }
+    public var isAdrift: Bool { adrift == true }
 
     public init(
         id: UUID = UUID(),
@@ -53,7 +61,8 @@ public struct DraftComment: Identifiable, Hashable, Sendable, Codable {
         replyTo: String? = nil,
         body: String,
         writtenAt: Date = .now,
-        suggested: Bool = false
+        suggested: Bool = false,
+        code: RemarkedCode? = nil
     ) {
         self.id = id
         self.path = path
@@ -67,6 +76,26 @@ public struct DraftComment: Identifiable, Hashable, Sendable, Codable {
         self.body = body
         self.writtenAt = writtenAt
         self.suggested = suggested
+        self.code = code
+    }
+
+    /// The same words on the lines' new place.
+    func moved(to lines: ClosedRange<Int>, in path: String, code: RemarkedCode) -> DraftComment {
+        var moved = self
+        moved.path = path
+        moved.line = lines.upperBound
+        moved.startLine = lines.count == 1 ? nil : lines.lowerBound
+        moved.code = code
+        moved.adrift = nil
+        return moved
+    }
+
+    /// The same words, with no line to stand on. The old numbers stay, to
+    /// say where it was.
+    func settingAdrift() -> DraftComment {
+        var lost = self
+        lost.adrift = true
+        return lost
     }
 }
 
@@ -102,7 +131,8 @@ public struct DraftNote: Identifiable, Hashable, Sendable, Codable {
 /// particular lines of a particular diff; if somebody pushes while the
 /// review is half written, those line numbers now point at other code,
 /// and sending them anyway would attach somebody's words to something
-/// they never read.
+/// they never read. `carried(to:files:)` is what moves them to a newer
+/// commit, by what the lines say.
 public struct ReviewDraft: Hashable, Sendable, Codable {
     /// Bumped when the shape of what is written changes, so an old file
     /// is ignored rather than half-read.
@@ -110,8 +140,8 @@ public struct ReviewDraft: Hashable, Sendable, Codable {
 
     public var schema: Int
     public let pullRequestID: String
-    /// What the diff was when the first remark was written.
-    public let commit: String?
+    /// The commit whose lines the remarks are numbered by.
+    public internal(set) var commit: String?
     public var comments: [DraftComment]
     /// What this review says about the whole pull request, which GitHub
     /// calls the review's body and shows above the remarks.
@@ -130,6 +160,9 @@ public struct ReviewDraft: Hashable, Sendable, Codable {
     /// More comments for the conversation, one finding each. See
     /// `DraftNote`.
     public var notes: [DraftNote]
+    /// The summary a full review last put into `body`, so that reading the
+    /// pull request again replaces it instead of adding a second one.
+    public var suggestedSummary: String?
 
     public init(
         schema: Int = ReviewDraft.currentSchema,
@@ -162,6 +195,22 @@ public struct ReviewDraft: Hashable, Sendable, Codable {
         body = try values.decodeIfPresent(String.self, forKey: .body) ?? ""
         conversation = try values.decodeIfPresent(String.self, forKey: .conversation) ?? ""
         notes = try values.decodeIfPresent([DraftNote].self, forKey: .notes) ?? []
+        suggestedSummary = try values.decodeIfPresent(String.self, forKey: .suggestedSummary)
+    }
+
+    /// Puts a full review's summary into the review's own words.
+    ///
+    /// Beside whatever somebody wrote themselves, and in place of the last
+    /// one where it still stands as it was proposed. One that has been
+    /// edited is theirs by now and is kept.
+    public mutating func propose(summary: String) {
+        let mine = Self.written(body)
+        if let last = suggestedSummary, let there = mine.range(of: last) {
+            body = mine.replacingCharacters(in: there, with: summary)
+        } else {
+            body = mine.isEmpty ? summary : mine + "\n\n" + summary
+        }
+        suggestedSummary = summary
     }
 
     /// Nothing written anywhere. A review that is only a sentence about
@@ -203,10 +252,12 @@ public struct ReviewDraft: Hashable, Sendable, Codable {
         notes.filter { !Self.written($0.body).isEmpty }
     }
 
-    /// The remarks on one file, in the order they run down it.
+    /// The remarks on one file, in the order they run down it. Those
+    /// without a line any more are left out: there is nowhere in the file
+    /// to draw them.
     public func comments(in path: String) -> [DraftComment] {
         comments
-            .filter { $0.path == path }
+            .filter { $0.path == path && !$0.isAdrift }
             .sorted { ($0.line, $0.writtenAt) < ($1.line, $1.writtenAt) }
     }
 
@@ -217,6 +268,7 @@ public struct ReviewDraft: Hashable, Sendable, Codable {
     /// good a reason to go somewhere as anybody else's.
     public var countsByPath: [String: Int] {
         comments.reduce(into: [:]) { counts, comment in
+            guard !comment.isAdrift else { return }
             counts[comment.path, default: 0] += 1
         }
     }

@@ -79,6 +79,12 @@ struct DiffOverlay: View {
     /// How to reach every file of the commit, not only the changed ones.
     /// Nil leaves the tree to the diff.
     var checkout: CheckoutAccess?
+    /// Every file, where `files` has been narrowed to some of them.
+    var allFiles: [ChangedFile]?
+    /// The choice of narrowing it. Nil where there is nothing to choose.
+    var since: SinceReview?
+    /// What changing one's own sent comments needs. Nil leaves them to read.
+    var conversationWriting: ConversationWriting?
     /// What the detail pane shows, for the strip down the right-hand
     /// side. Nil leaves the window a diff and nothing else.
     var inspector: PullRequestDetailView?
@@ -119,6 +125,7 @@ struct DiffOverlay: View {
     @StateObject private var asked = AskedEvent()
     @StateObject private var find = DiffFind()
     @StateObject private var browser = RepositoryBrowser()
+    @StateObject private var stop = DiffStop()
 
     var body: some View {
         // The whole of whatever holds this, edge to edge. It used to be a
@@ -149,6 +156,18 @@ struct DiffOverlay: View {
             // scrolling jumps to it.
             if let next { go(to: next) }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .diffJump)) { note in
+            guard note.userInfo?["pullRequest"] as? String == pullRequestID,
+                let jump = (note.userInfo?["jump"] as? String).flatMap(DiffJump.init(rawValue:))
+            else { return }
+            follow(jump)
+        }
+        .onChange(of: since?.changes?.files == nil) {
+            // Narrowed or widened: the file being read stays, where it is
+            // still there to be read.
+            guard !listedFiles.contains(where: { $0.path == place.path }) else { return }
+            place.go(to: files.first?.path)
+        }
         .onChange(of: paging) {
             // Both ways, and the second one is not decoration: going
             // back to one file leaves the column with the offset it had
@@ -178,7 +197,32 @@ struct DiffOverlay: View {
         .onChange(of: threads) { if !browsing { find.search(searchFiles, fresh: false) } }
         .onChange(of: draft?.comments) { if !browsing { find.search(searchFiles, fresh: false) } }
         .task(id: browser.showsAll) {
-            if browser.showsAll, let checkout { await browser.check(checkout, diff: files) }
+            if browser.showsAll, let checkout { await browser.check(checkout, diff: allFiles ?? files) }
+        }
+    }
+
+    /// Goes to the next thing still open, or says that there is none.
+    private func follow(_ jump: DiffJump) {
+        switch jump {
+        case .nextConversation, .previousConversation:
+            guard let next = DiffJumps.conversation(
+                jump == .nextConversation ? 1 : -1, from: stop.last, at: place.path,
+                in: DiffSearch.conversations(in: searchFiles), files: files
+            ) else { return NSSound.beep() }
+            stop.go(to: next)
+        case .nextUnviewed, .viewedAndNext:
+            guard let viewed else { return NSSound.beep() }
+            let path = place.path
+            if jump == .viewedAndNext, let path, files.contains(where: { $0.path == path }),
+                viewed.state(path) != .viewed
+            {
+                viewed.toggle(path)
+            }
+            guard let next = DiffJumps.unviewed(
+                after: path, in: files, isViewed: { viewed.state($0) == .viewed }
+            ) else { return NSSound.beep() }
+            browser.viewing = nil
+            go(to: next)
         }
     }
 
@@ -195,7 +239,7 @@ struct DiffOverlay: View {
             browser.viewing = path
         } else {
             browser.viewing = nil
-            place.go(to: path)
+            arrive(at: path)
         }
     }
 
@@ -207,7 +251,7 @@ struct DiffOverlay: View {
             DiffSearchFile(
                 path: file.path, patch: file.patch,
                 threads: ReviewThreadPlacement.inFile(threads, path: file.path),
-                drafts: draft?.comments(in: file.path) ?? []
+                drafts: drafts(in: file.path)
             )
         }
     }
@@ -248,9 +292,14 @@ struct DiffOverlay: View {
             }
             return
         }
+        land(on: hit, with: reader)
+    }
+
+    /// The same in the diff itself, which is where conversations are drawn.
+    private func land(on hit: DiffHit, with reader: ScrollViewProxy, arriving: Bool = false) {
         let unfolding = viewed?.state(hit.path).isFolded == true && !find.revealed.contains(hit.path)
         if unfolding { find.reveal(hit.path) }
-        let elsewhere = hit.path != place.path
+        let elsewhere = arriving || hit.path != place.path
         // Not gliding, unlike a click in the tree: the second step has to
         // find the file where it will be, not where it is passing.
         if elsewhere { place.go(to: hit.path) }
@@ -289,6 +338,8 @@ struct DiffOverlay: View {
             header
             Divider()
             if movedOn { movedOnNotice }
+            if let since { SinceReviewNotice(since: since, hidden: hiddenConversations) }
+            if let lost = draft?.adrift.count, lost > 0 { adriftNotice(lost) }
             HStack(spacing: 0) {
                 index
                 handle
@@ -325,6 +376,27 @@ struct DiffOverlay: View {
             Text("This pull request has been pushed to since you opened it.")
             if let reload {
                 Button("Reload", action: reload)
+                    .controlSize(.small)
+                    .help("Opens the new diff. What you have written comes along, on the same lines where they are still there.")
+            }
+            Spacer(minLength: 0)
+        }
+        .font(.caption)
+        .foregroundStyle(Ink.orange)
+        .padding(.vertical, 5)
+        .padding(.horizontal, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Ink.orange.opacity(0.1))
+    }
+
+    private func adriftNotice(_ lost: Int) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "exclamationmark.triangle.fill")
+            Text(lost == 1
+                ? "One of your unsent remarks lost its lines to a push."
+                : "\(lost) of your unsent remarks lost their lines to a push.")
+            if conversation != nil {
+                Button("Show") { go(to: ChangedFile.conversationPath) }
                     .controlSize(.small)
             }
             Spacer(minLength: 0)
@@ -478,7 +550,7 @@ struct DiffOverlay: View {
             // the start of that review -- and before them, because it is
             // the thing done first.
             if writing != nil, let fullReview {
-                FullReviewButton(control: fullReview, files: files)
+                FullReviewButton(control: fullReview, files: allFiles ?? files)
                 Divider().frame(height: 14)
             }
 
@@ -806,7 +878,7 @@ struct DiffOverlay: View {
 
     private func loadCheckout() {
         guard let checkout else { return }
-        Task { await browser.load(checkout, diff: files) }
+        Task { await browser.load(checkout, diff: allFiles ?? files) }
     }
 
     /// The files the tree draws.
@@ -927,8 +999,17 @@ struct DiffOverlay: View {
             .onChange(of: find.jumpRequest) {
                 if let hit = find.current { show(hit, with: reader) }
             }
+            .onChange(of: stop.request) {
+                guard let hit = stop.hit else { return }
+                // Back from a file of the checkout: the diff has to be
+                // built again before anything in it can be found.
+                let returning = browser.viewing != nil
+                browser.viewing = nil
+                land(on: hit, with: reader, arriving: returning)
+            }
             }
             .environment(\.diffFind, find.marks)
+            .environment(\.conversationWriting, conversationWriting)
         }
     }
 
@@ -1028,7 +1109,34 @@ struct DiffOverlay: View {
     /// file's old name, which matches nothing here. Done once, at the
     /// top, rather than at each of the five places a path is compared.
     private var conversations: [ReviewThread] {
-        ReviewThreadPlacement.underCurrentNames(threads, in: files)
+        guard isNarrowed else { return everyConversation }
+        return SpanLines.conversations(everyConversation, in: files)
+    }
+
+    /// The same, whatever the diff has been narrowed to.
+    private var everyConversation: [ReviewThread] {
+        ReviewThreadPlacement.underCurrentNames(threads, in: allFiles ?? files)
+    }
+
+    private var isNarrowed: Bool { since?.changes?.files != nil }
+
+    /// The open conversations the narrowed diff has no place for.
+    private var hiddenConversations: Int {
+        guard isNarrowed else { return 0 }
+        return everyConversation.count { !$0.isResolved } - conversations.count { !$0.isResolved }
+    }
+
+    /// The unsent remarks to draw in a file.
+    private func drafts(in path: String) -> [DraftComment] {
+        let mine = draft?.comments(in: path) ?? []
+        return isNarrowed ? mine.filter { $0.isReply || $0.side == .new } : mine
+    }
+
+    /// The lines a remark may be written on. Nil for all of them, which is
+    /// what the whole diff allows.
+    private func writable(in path: String) -> Set<Int>? {
+        guard isNarrowed else { return nil }
+        return SpanLines.writable(in: allFiles?.first { $0.path == path }?.patch)
     }
 
     /// Ticks a file off and, where that folded away the one being read,
@@ -1060,16 +1168,35 @@ struct DiffOverlay: View {
     /// threads arrive separately and are placed against these files.
     private func withThreads(_ content: ConversationContent) -> ConversationContent {
         var whole = content
-        whole.threads = conversations
+        whole.threads = everyConversation
         return whole
     }
 
     private func go(to path: String) {
+        guard !isNarrowed || listedFiles.contains(where: { $0.path == path }) else {
+            arrive(at: path)
+            return
+        }
         guard paging == .scroll else {
             place.go(to: path)
             return
         }
         withAnimation(.easeOut(duration: 0.15)) { place.go(to: path) }
+    }
+
+    /// Without gliding, and widening the diff first where the file is not
+    /// among those it has been narrowed to.
+    private func arrive(at path: String) {
+        guard isNarrowed, !listedFiles.contains(where: { $0.path == path }) else {
+            place.go(to: path)
+            return
+        }
+        since?.choose(false)
+        Task { @MainActor in
+            // The file has to be drawn before it can be scrolled to.
+            try? await Task.sleep(for: .milliseconds(250))
+            place.go(to: path)
+        }
     }
 
     @ViewBuilder
@@ -1139,8 +1266,9 @@ struct DiffOverlay: View {
                             mine, in: file.path, patch: patch
                         ),
                         path: file.path,
-                        draft: draft?.comments(in: file.path) ?? [],
+                        draft: drafts(in: file.path),
                         writing: writing,
+                        writable: writable(in: file.path),
                         content: file.blob.flatMap { expanding?.content($0) },
                         isFetchingContent: file.blob.map {
                             expanding?.isFetching($0) ?? false
@@ -1162,8 +1290,9 @@ struct DiffOverlay: View {
                             mine, in: file.path, patch: patch
                         ),
                         path: file.path,
-                        draft: draft?.comments(in: file.path) ?? [],
+                        draft: drafts(in: file.path),
                         writing: writing,
+                        writable: writable(in: file.path),
                         column: width,
                         content: file.blob.flatMap { expanding?.content($0) },
                         isFetchingContent: file.blob.map {
@@ -1240,6 +1369,8 @@ struct PatchLines: View {
     var draft: [DraftComment] = []
     /// How to write one. Nil leaves the diff a reader.
     var writing: DraftWriting?
+    /// The lines of the new file it may be written on. Nil for every line.
+    var writable: Set<Int>?
     /// How wide the column is, for the prose among the code. The patch
     /// itself may be wider and scroll; a comment keeps the column's width
     /// so it reads as prose rather than as a very long line.
@@ -1404,7 +1535,7 @@ struct PatchLines: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .diffOpenDraft)) { _ in
             guard writing != nil else { return }
-            for place in lines.lazy.compactMap({ Self.addable($0.number) }).prefix(2) {
+            for place in lines.lazy.compactMap({ addable($0.number) }).prefix(2) {
                 let box = boxes.open(path: path, line: place.line, side: place.side)
                 if box.text.isEmpty {
                     box.text = "A remark written here but not added."
@@ -1500,7 +1631,7 @@ struct PatchLines: View {
     /// rows below were therefore painted on top of the half of the list
     /// that had left the box, which is what let the diff show through it.
     private func isDrafting(_ line: PatchLine) -> Bool {
-        guard let place = Self.addable(line.number) else { return false }
+        guard let place = addable(line.number) else { return false }
         return boxes.isOpen(path: path, line: place.line, side: place.side)
     }
 
@@ -1512,7 +1643,7 @@ struct PatchLines: View {
             ForEach(remarks(at: line.number)) { comment in
                 DraftRemarkView(comment: comment, writing: writing, boxes: boxes)
             }
-            if let place = Self.addable(line.number),
+            if let place = addable(line.number),
                 let box = boxes.box(onLine: place.line, path: path, side: place.side) {
                 DraftEditorView(
                     path: path, line: place.line,
@@ -1585,9 +1716,11 @@ struct PatchLines: View {
         return found
     }
 
-    static func addable(_ number: DiffLineNumber) -> (line: Int, side: ReviewThread.Side)? {
-        if let new = number.new { return (new, .new) }
-        if let old = number.old { return (old, .old) }
+    private func addable(_ number: DiffLineNumber) -> (line: Int, side: ReviewThread.Side)? {
+        if let new = number.new { return writable?.contains(new) == false ? nil : (new, .new) }
+        // In a narrowed diff the old side is not the pull request's base,
+        // and a remark there would land on another line or on none.
+        if let old = number.old, writable == nil { return (old, .old) }
         return nil
     }
 
@@ -1600,7 +1733,7 @@ struct PatchLines: View {
         let marks = find?.marks(in: split.body, path: path, at: spot) ?? (found: [], current: nil)
         return HStack(alignment: .top, spacing: 0) {
             if showsLineNumbers {
-                if writing != nil, let place = Self.addable(line.number) {
+                if writing != nil, let place = addable(line.number) {
                     gutterButton(line, digits: digits, place: place)
                 } else {
                     gutter(line.number, digits: digits)
@@ -2267,6 +2400,21 @@ final class DiffPlace: ObservableObject {
     func go(to path: String?) {
         self.path = path
         wanted = path
+    }
+}
+
+/// The conversation the keyboard went to last.
+@MainActor
+final class DiffStop: ObservableObject {
+    /// Counts the jumps, so that going to the same one twice is two.
+    @Published private(set) var request = 0
+    private(set) var hit: DiffHit?
+    private(set) var last: String?
+
+    func go(to stop: ConversationStop) {
+        hit = stop.hit
+        last = stop.threadID
+        request += 1
     }
 }
 

@@ -43,6 +43,11 @@ struct WholeReviewWriting {
     /// One of the notes a full review proposed, changed or thrown away.
     var changeNote: (UUID, String) -> Void = { _, _ in }
     var removeNote: (UUID) -> Void = { _ in }
+    /// What becomes of a remark whose lines a push took away.
+    var removeRemark: (UUID) -> Void = { _ in }
+    var makeNote: (UUID) -> Void = { _ in }
+    /// Throws away everything written and not sent.
+    var discard: () -> Void = {}
 }
 
 /// The page behind the last entry in the file tree.
@@ -59,11 +64,13 @@ struct ConversationPage: View {
     /// names the diff's own boxes offer.
     var mentioning: Mentioning?
 
+    @StateObject private var discarding = ViewFlag()
+
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             said
             if !content.threads.isEmpty { onTheDiff }
-            if let draft, !draft.comments.isEmpty || !draft.notes.isEmpty { yetToSend(draft) }
+            if let draft, !draft.isEmpty { yetToSend(draft) }
             if let writing { boxes(writing) }
         }
         .padding(.horizontal, 12)
@@ -129,7 +136,7 @@ struct ConversationPage: View {
                         author: comment.author,
                         avatar: comment.avatarURL,
                         when: comment.createdAt,
-                        body: comment.body
+                        body: comment.body, comment: comment
                     ) { EmptyView() }
                 }
             }
@@ -183,7 +190,7 @@ struct ConversationPage: View {
     /// listed here. Read-only: a remark is edited where it was written,
     /// beside the line it is about.
     private func yetToSend(_ draft: ReviewDraft) -> some View {
-        let comments = draft.comments
+        let comments = draft.comments.filter { !$0.isAdrift }
         return VStack(alignment: .leading, spacing: 10) {
             Divider()
 
@@ -193,10 +200,26 @@ struct ConversationPage: View {
                     .foregroundStyle(Ink.purple)
                 Text("Not sent yet")
                     .font(.subheadline.weight(.semibold))
-                Text(Self.counted(remarks: comments.count, notes: draft.notes.count))
+                Text(Self.counted(remarks: draft.comments.count, notes: draft.notes.count))
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                Spacer(minLength: 8)
+                if writing != nil {
+                    Button("Discard All\u{2026}") { discarding.isOn = true }
+                        .controlSize(.small)
+                        .help("Throw away everything written here and not sent")
+                }
             }
+            .alert("Discard this review?", isPresented: $discarding.isOn) {
+                Button("Discard", role: .destructive) { writing?.discard() }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Every remark, note and text you have written for this pull request and not sent is deleted. This cannot be undone.")
+            }
+
+            // Before anything else: nothing here can be sent until these
+            // are dealt with.
+            if !draft.adrift.isEmpty { adrift(draft.adrift) }
 
             // The notes first: they are what this page is for, and the
             // only place they can be read or changed. The remarks are
@@ -223,6 +246,51 @@ struct ConversationPage: View {
                         draftRow(comment)
                     }
                 }
+            }
+        }
+    }
+
+    /// Remarks whose lines are not in the newest diff.
+    ///
+    /// Their words are not lost, but there is no line they could honestly
+    /// be sent on, so the reader says which way they go.
+    private func adrift(_ comments: [DraftComment]) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label(
+                "A push changed or removed the lines these were about",
+                systemImage: "exclamationmark.triangle.fill"
+            )
+            .font(.caption.weight(.medium))
+            .foregroundStyle(Ink.orange)
+
+            ForEach(comments) { comment in
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("\(comment.path), was \(comment.isBlock ? "lines \(comment.lines.lowerBound)\u{2013}\(comment.line)" : "line \(comment.line)")")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    if let code = comment.code {
+                        Text(code.lines.prefix(6).joined(separator: "\n"))
+                            .font(.caption.monospaced())
+                            .foregroundStyle(.secondary)
+                            .textSelection(.enabled)
+                    }
+                    MarkdownText(source: comment.body, overflowNote: "")
+                        .font(.callout)
+                    if let writing {
+                        HStack(spacing: 6) {
+                            Button("Make It a Conversation Note") { writing.makeNote(comment.id) }
+                                .help("Send it as a comment beside the review, saying where it was")
+                            Button("Delete") { writing.removeRemark(comment.id) }
+                            Button("Open File") { jump?(comment.path) }
+                                .disabled(jump == nil)
+                        }
+                        .font(.caption)
+                        .controlSize(.small)
+                    }
+                }
+                .padding(8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Ink.orange.opacity(0.08), in: RoundedRectangle(cornerRadius: 5))
             }
         }
     }
@@ -281,6 +349,7 @@ struct ConversationPage: View {
         avatar: URL?,
         when: Date?,
         body: String,
+        comment: IssueComment? = nil,
         @ViewBuilder badge: () -> Badge
     ) -> some View {
         VStack(alignment: .leading, spacing: 5) {
@@ -295,8 +364,11 @@ struct ConversationPage: View {
                 }
                 badge()
             }
-            MarkdownText(source: body)
-                .font(.callout)
+            if let comment {
+                CommentBody(comment: comment).font(.callout)
+            } else {
+                MarkdownText(source: body).font(.callout)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -415,6 +487,9 @@ private struct WholeReviewBox: View {
         // whatever was typed in between.
         .onAppear { if typed.text.isEmpty { typed.text = text } }
         .onChange(of: typed.text) { _, written in write(written) }
+        // The one thing taken from the draft afterwards: that it is gone.
+        // Sent or thrown away, the words must not stay behind in the box.
+        .onChange(of: text) { _, kept in if kept.isEmpty { typed.text = "" } }
     }
 
     private var paper: some View {
@@ -606,7 +681,7 @@ private struct IndexedThread: View {
                             .foregroundStyle(.secondary)
                             .help(RelativeTime.absolute(comment.createdAt))
                     }
-                    MarkdownText(source: comment.body)
+                    CommentBody(comment: comment)
                         .font(.callout)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

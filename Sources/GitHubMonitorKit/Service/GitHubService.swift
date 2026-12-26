@@ -109,6 +109,24 @@ public struct GitHubService: Sendable {
         )
     }
 
+    /// One pull request, asked for by name. Nil where there is none, or
+    /// none this account may see: GitHub does not say which.
+    public func pullRequest(at address: PullRequestAddress) async throws -> PullRequestItem? {
+        let parts = address.repository.split(separator: "/").map(String.init)
+        guard parts.count == 2 else { return nil }
+        let payload = try await client.graphQL(
+            VisitQuery.document,
+            variables: ["owner": parts[0], "name": parts[1], "number": address.number]
+        )
+        return VisitQuery.item(from: payload)
+    }
+
+    public func pullRequests(withIDs ids: [String]) async throws -> [PullRequestItem] {
+        VisitQuery.items(
+            from: try await client.graphQL(VisitQuery.againDocument, variables: ["ids": ids])
+        )
+    }
+
     /// The extra detail behind one pull request, fetched when its row is
     /// opened rather than for the whole list.
     public func pullRequestDetail(id: String) async throws -> PullRequestDetail {
@@ -330,12 +348,56 @@ public struct GitHubService: Sendable {
         _ = try await client.graphQL(ApprovalQuery.submitDocument, variables: variables)
     }
 
-    /// Says something in the conversation tab, which is not a review.
-    public func comment(on subjectID: String, body: String) async throws {
-        _ = try await client.graphQL(
+    /// Says something in the conversation tab, which is not a review, and
+    /// hands back the comment as GitHub made it.
+    @discardableResult
+    public func comment(on subjectID: String, body: String) async throws -> IssueComment? {
+        let payload = try await client.graphQL(
             ApprovalQuery.commentDocument,
             variables: ["id": subjectID, "body": body]
         )
+        let edge = (payload["addComment"] as? [String: Any])?["commentEdge"] as? [String: Any]
+        return (edge?["node"] as? [String: Any]).flatMap(IssueParser.comment(from:))
+    }
+
+    /// Rewrites one of one's own comments.
+    public func change(
+        comment id: String, _ kind: ConversationQuery.Kind, to body: String
+    ) async throws {
+        _ = try await client.graphQL(
+            ConversationQuery.document(for: kind), variables: ["id": id, "body": body]
+        )
+    }
+
+    public func close(issue id: String, as reason: ConversationQuery.Closing) async throws {
+        _ = try await client.graphQL(
+            ConversationQuery.closeDocument, variables: ["id": id, "reason": reason.rawValue]
+        )
+    }
+
+    public func reopen(issue id: String) async throws {
+        _ = try await client.graphQL(ConversationQuery.reopenDocument, variables: ["id": id])
+    }
+
+    /// Gives an issue to somebody, or takes it from them.
+    public func setAssigned(_ assigned: Bool, user: String, on issue: String) async throws {
+        _ = try await client.graphQL(
+            assigned ? ConversationQuery.assignDocument : ConversationQuery.unassignDocument,
+            variables: ["id": issue, "users": [user]]
+        )
+    }
+
+    /// Who an issue in this repository may be given to.
+    public func assigneeCandidates(
+        _ listing: ReviewerListing
+    ) async throws -> ReviewerQuery.Catalogue {
+        guard let variables = ReviewerQuery.variables(for: listing) else {
+            throw GitHubError.decoding("not a repository this app can read")
+        }
+        let payload = try await client.graphQL(
+            ConversationQuery.assigneesDocument, variables: variables
+        )
+        return try ReviewerQuery.catalogue(from: payload, in: "assignableUsers")
     }
 
     /// Sends a review that answers somebody, which takes three
@@ -402,6 +464,32 @@ public struct GitHubService: Sendable {
             MergeQuery.mergeDocument,
             variables: ["id": pullRequestID, "commit": commit, "method": method.rawValue]
         )
+    }
+
+    /// Does one of the things a pull request's pane offers.
+    public func perform(
+        _ action: PullRequestAction, on pullRequestID: String, head: String?
+    ) async throws {
+        let request = action.request(pullRequestID: pullRequestID, head: head)
+        _ = try await client.graphQL(request.document, variables: request.variables)
+    }
+
+    /// What a check complained about.
+    public func problems(
+        ofCheck id: String
+    ) async throws -> (problems: [CheckProblem], summary: String?) {
+        CheckQuery.problems(
+            from: try await client.graphQL(CheckQuery.document, variables: ["id": id])
+        )
+    }
+
+    /// Starts the failed jobs of a workflow run again, and what depends on
+    /// them. REST, because GraphQL has no such thing.
+    public func rerunFailedJobs(inRepository repository: String, run: Int) async throws {
+        guard let url = CheckQuery.rerunURL(repository: repository, run: run) else {
+            throw GitHubError.decoding("repository is not owner/name: \(repository)")
+        }
+        _ = try await client.post(url, body: [:])
     }
 
     /// One picture from a body, fetched with the account's token.
@@ -605,6 +693,21 @@ public struct GitHubService: Sendable {
         }
 
         return ChangedFilesQuery.ordered(files)
+    }
+
+    /// What was pushed over a span, within the files of a pull request.
+    public func changes(over span: ReviewSpan, within files: [ChangedFile]) async throws -> SpanChanges {
+        guard let url = CompareQuery.url(span) else {
+            throw GitHubError.decoding("not a repository this app can read")
+        }
+        do {
+            let (data, _) = try await client.get(url)
+            return try CompareQuery.changes(from: data, within: files)
+        } catch GitHubError.http(status: 404, message: _) {
+            // The commit reviewed has been cleaned away, which only happens
+            // to one no branch holds any more.
+            return .rewritten
+        }
     }
 
     public func thread(at subjectURL: URL) async throws -> IssueDetail {

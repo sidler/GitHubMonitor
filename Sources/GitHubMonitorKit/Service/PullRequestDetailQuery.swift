@@ -27,6 +27,7 @@ public enum PullRequestDetailQuery {
               id
               createdAt
               body
+              \(ConversationQuery.ownership)
               author { login avatarUrl }
             }
           }
@@ -39,6 +40,13 @@ public enum PullRequestDetailQuery {
           body
           labels(first: \(IssueQuery.detailLabelLimit)) { nodes { id name color } }
           mergeable
+          # Whether each thing the pane can do is this person's to do.
+          # Asked rather than worked out: see `PullRequestAbilities`.
+          viewerCanUpdate
+          viewerCanUpdateBranch
+          viewerCanEnableAutoMerge
+          viewerCanDisableAutoMerge
+          repository { mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed }
           commits(last: 1) {
             # The number beside the other numbers. One field in a request
             # already being made; the commits themselves are asked for
@@ -49,8 +57,8 @@ public enum PullRequestDetailQuery {
                 statusCheckRollup {
                   contexts(first: 100) {
                     nodes {
-                      ... on CheckRun { id name conclusion status }
-                      ... on StatusContext { id context state }
+                      ... on CheckRun { id name conclusion status detailsUrl title }
+                      ... on StatusContext { id context state targetUrl description }
                     }
                   }
                 }
@@ -103,7 +111,8 @@ public enum PullRequestDetailQuery {
             reviewers: reviewers(from: node),
             summaries: summaries(from: node),
             labels: IssueParser.labels(from: node),
-            commitCount: (node["commits"] as? [String: Any])?["totalCount"] as? Int ?? 0
+            commitCount: (node["commits"] as? [String: Any])?["totalCount"] as? Int ?? 0,
+            abilities: PullRequestAbilities.read(from: node)
         )
     }
 
@@ -150,16 +159,30 @@ public enum PullRequestDetailQuery {
             } else {
                 .pending
             }
-            return CheckRun(id: node["id"] as? String, name: name, status: status)
+            return CheckRun(
+                id: node["id"] as? String, name: name, status: status,
+                url: address(node["detailsUrl"]), note: node["title"] as? String,
+                runID: node["id"] as? String
+            )
         }
         if let context = node["context"] as? String {
             return CheckRun(
                 id: node["id"] as? String,
                 name: context,
-                status: statusContextState(node["state"] as? String)
+                status: statusContextState(node["state"] as? String),
+                url: address(node["targetUrl"]), note: node["description"] as? String
             )
         }
         return nil
+    }
+
+    /// A link a check may name, and only a web page: it is written by
+    /// whatever posted the check, and it is opened with one click.
+    private static func address(_ value: Any?) -> URL? {
+        guard let url = (value as? String).flatMap(URL.init(string:)),
+            url.scheme == "https" || url.scheme == "http"
+        else { return nil }
+        return url
     }
 
     static func checkConclusion(_ raw: String?) -> ChecksStatus {

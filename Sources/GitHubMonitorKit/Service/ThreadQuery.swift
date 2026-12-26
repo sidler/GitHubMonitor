@@ -41,17 +41,19 @@ public enum ThreadQuery {
       repository(owner: $owner, name: $name) {
         issueOrPullRequest(number: $number) {
           ... on Issue {
+            id
             body
             comments(last: \(commentLimit)) {
               totalCount
-              nodes { id createdAt body author { login avatarUrl } }
+              nodes { id createdAt body \(ConversationQuery.ownership) author { login avatarUrl } }
             }
           }
           ... on PullRequest {
+            id
             body
             comments(last: \(commentLimit)) {
               totalCount
-              nodes { id createdAt body author { login avatarUrl } }
+              nodes { id createdAt body \(ConversationQuery.ownership) author { login avatarUrl } }
             }
           }
         }
@@ -73,7 +75,8 @@ public enum ThreadQuery {
         return IssueDetail(
             body: node["body"] as? String ?? "",
             comments: nodes.compactMap(IssueParser.comment(from:)),
-            totalComments: comments?["totalCount"] as? Int ?? nodes.count
+            totalComments: comments?["totalCount"] as? Int ?? nodes.count,
+            subjectID: node["id"] as? String
         )
     }
 }

@@ -168,6 +168,10 @@ public final class AppState {
     /// Two dictionaries rather than one of a mixed type: a list shows one
     /// kind of thing, and every view that reads these already knows which.
     public var listPullRequests: [String: [PullRequestItem]] = [:]
+    /// Pull requests opened by their address, which no list has to hold.
+    /// Kept while their review is open, and part of `allPullRequests` for
+    /// as long: a review asks its pull request for everything it offers.
+    public var visiting: [PullRequestItem] = []
     public var listIssues: [String: [IssueItem]] = [:]
     public var notifications: [NotificationItem] = []
     public var loadState: LoadState = .idle {
@@ -437,6 +441,16 @@ public final class AppState {
     /// Where an approval stands, for the one pull request being approved.
     public var approval: ApprovalState = .idle
     public var merging: MergeState = .idle
+    /// What is being done to something from its pane, by its id: a pull
+    /// request, an issue, a comment being rewritten.
+    public var itemWork: [String: ItemWork] = [:]
+    /// Comments being written in a pane, by what they are written on. Kept
+    /// here so that looking at another row does not lose half a sentence.
+    public var unsentReplies: [String: String] = [:]
+    /// Who an issue may be given to, per repository and filter.
+    public var repositoryAssignees: [ReviewerListing: ReviewerCatalogueState] = [:]
+    /// Why checks failed, by the check's id, for the ones somebody opened.
+    public var checkProblems: [String: CheckProblemsState] = [:]
     /// Reviews somebody is part way through writing, by pull request.
     ///
     /// Also on disk: these are the one thing in this app that is not a
@@ -461,6 +475,12 @@ public final class AppState {
     /// views of one unsent draft, which is two truths about one thing.
     public var openedDiffs: [OpenedDiff] = []
 
+    /// The reviews narrowed to what changed since the reader's last one.
+    public var readingSince: Set<String> = []
+    /// What changed over a span of commits. Kept for as long as the app
+    /// runs: two commits never come to differ by something else.
+    public var changesSince: [ReviewSpan: SpanChanges] = [:]
+
     /// Whether any diff is open at all.
     public var isReadingADiff: Bool { !openedDiffs.isEmpty }
 
@@ -475,8 +495,13 @@ public final class AppState {
         }
     }
 
+    public func openedDiff(for pullRequestID: String) -> OpenedDiff? {
+        openedDiffs.first { $0.pullRequestID == pullRequestID }
+    }
+
     public func closeDiff(_ pullRequestID: String) {
         openedDiffs.removeAll { $0.pullRequestID == pullRequestID }
+        readingSince.remove(pullRequestID)
     }
 
     /// What is left of GitHub's two hourly allowances, as last reported.
@@ -513,6 +538,63 @@ public final class AppState {
         normaliseSelection()
     }
 
+    // MARK: - Conversations
+
+    /// Puts a comment that was just written into every place that shows
+    /// that conversation, at its end.
+    func append(_ comment: IssueComment, to subjectID: String) {
+        if case .loaded(var detail) = issueDetails[subjectID] {
+            detail.comments.append(comment)
+            detail.totalComments += 1
+            issueDetails[subjectID] = .loaded(detail)
+        }
+        if case .loaded(var detail) = pullRequestDetails[subjectID] {
+            detail.comments.append(comment)
+            detail.totalComments += 1
+            pullRequestDetails[subjectID] = .loaded(detail)
+        }
+        for (id, thread) in notificationThreads {
+            guard case .loaded(var detail) = thread, detail.subjectID == subjectID else { continue }
+            detail.comments.append(comment)
+            detail.totalComments += 1
+            notificationThreads[id] = .loaded(detail)
+        }
+    }
+
+    /// Changes the words of a comment wherever it is on screen.
+    func rewrite(_ commentID: String, to body: String) {
+        func rewritten(_ comments: [IssueComment]) -> [IssueComment]? {
+            guard let index = comments.firstIndex(where: { $0.id == commentID }) else { return nil }
+            var changed = comments
+            changed[index].body = body
+            return changed
+        }
+        for (id, detail) in issueDetails {
+            guard case .loaded(var detail) = detail, let changed = rewritten(detail.comments)
+            else { continue }
+            detail.comments = changed
+            issueDetails[id] = .loaded(detail)
+        }
+        for (id, detail) in pullRequestDetails {
+            guard case .loaded(var detail) = detail, let changed = rewritten(detail.comments)
+            else { continue }
+            detail.comments = changed
+            pullRequestDetails[id] = .loaded(detail)
+        }
+        for (id, detail) in notificationThreads {
+            guard case .loaded(var detail) = detail, let changed = rewritten(detail.comments)
+            else { continue }
+            detail.comments = changed
+            notificationThreads[id] = .loaded(detail)
+        }
+        for (id, threads) in reviewThreads {
+            for (index, thread) in threads.enumerated() {
+                guard let changed = rewritten(thread.comments) else { continue }
+                reviewThreads[id]?[index].comments = changed
+            }
+        }
+    }
+
     // MARK: - Lists
 
     public var lists: [SavedList] { settings.savedLists }
@@ -527,11 +609,29 @@ public final class AppState {
 
     /// One list's rows, after the filters that are applied here rather than
     /// in the search: drafts, which the toggle has to hide without a round
-    /// trip, and the issue types switched off for that list.
+    /// trip, what has been put off, and the issue types switched off for
+    /// that list.
     public func pullRequests(in list: SavedList) -> [PullRequestItem] {
+        let hidden = settings.putOff
+        let items = undrafted(list)
+        guard !hidden.isEmpty else { return sorted(items, by: list.sort) }
+        return sorted(items.filter { hidden[$0.id]?.hides($0) != true }, by: list.sort)
+    }
+
+    /// What this list would hold and does not, because it was put off.
+    /// Narrowed to the repository the sidebar points at, as the list is.
+    public func selectedPutOff(in list: SavedList) -> [PullRequestItem] {
+        let hidden = settings.putOff
+        guard !hidden.isEmpty else { return [] }
+        return narrow(
+            sorted(undrafted(list).filter { hidden[$0.id]?.hides($0) == true }, by: list.sort),
+            to: sidebarSelection.repository, by: \.repository
+        )
+    }
+
+    private func undrafted(_ list: SavedList) -> [PullRequestItem] {
         let items = listPullRequests[list.id] ?? []
-        let shown = list.includeDrafts ? items : items.filter { !$0.isDraft }
-        return sorted(shown, by: list.sort)
+        return list.includeDrafts ? items : items.filter { !$0.isDraft }
     }
 
     public func issues(in list: SavedList) -> [IssueItem] {
@@ -705,7 +805,8 @@ public final class AppState {
     /// and in the workload chart.
     public var allPullRequests: [PullRequestItem] {
         var seen = Set<String>()
-        return listPullRequests.values.flatMap { $0 }.filter { seen.insert($0.id).inserted }
+        return (listPullRequests.values.flatMap { $0 } + visiting)
+            .filter { seen.insert($0.id).inserted }
     }
 
     public var allIssues: [IssueItem] {

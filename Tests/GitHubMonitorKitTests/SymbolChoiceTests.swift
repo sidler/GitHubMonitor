@@ -32,7 +32,7 @@ struct SymbolChoiceTests {
     @Test("Every segment says what it does on its own")
     func tooltips() throws {
         let control = try #require(
-            control(
+            self.control(
                 of: SymbolChoice(
                     options: DiffPaging.allCases.map {
                         .init(tag: $0, symbolName: $0.symbolName, label: $0.label, tip: $0.tip)
@@ -52,7 +52,7 @@ struct SymbolChoiceTests {
     @Test("The layout pair says which column count is which")
     func layoutTooltips() throws {
         let control = try #require(
-            control(
+            self.control(
                 of: SymbolChoice(
                     options: DiffLayout.allCases.map {
                         .init(tag: $0, symbolName: $0.symbolName, label: $0.label, tip: $0.tip)
@@ -73,7 +73,7 @@ struct SymbolChoiceTests {
     @Test("Every segment carries a name for VoiceOver")
     func descriptions() throws {
         let control = try #require(
-            control(
+            self.control(
                 of: SymbolChoice(
                     options: DiffPaging.allCases.map {
                         .init(tag: $0, symbolName: $0.symbolName, label: $0.label, tip: $0.tip)
@@ -94,7 +94,7 @@ struct SymbolChoiceTests {
     func pressing() throws {
         let chosen = Chosen()
         let control = try #require(
-            control(
+            self.control(
                 of: SymbolChoice(
                     options: DiffPaging.allCases.map {
                         .init(tag: $0, symbolName: $0.symbolName, label: $0.label, tip: $0.tip)
