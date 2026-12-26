@@ -29,7 +29,7 @@ public struct ReviewThread: Identifiable, Hashable, Sendable {
     public let side: Side
     public let isResolved: Bool
     public let isOutdated: Bool
-    public let comments: [IssueComment]
+    public internal(set) var comments: [IssueComment]
 
     /// Where it was written, in the file as it stood then.
     ///

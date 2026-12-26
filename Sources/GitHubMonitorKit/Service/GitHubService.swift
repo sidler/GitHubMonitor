@@ -330,12 +330,56 @@ public struct GitHubService: Sendable {
         _ = try await client.graphQL(ApprovalQuery.submitDocument, variables: variables)
     }
 
-    /// Says something in the conversation tab, which is not a review.
-    public func comment(on subjectID: String, body: String) async throws {
-        _ = try await client.graphQL(
+    /// Says something in the conversation tab, which is not a review, and
+    /// hands back the comment as GitHub made it.
+    @discardableResult
+    public func comment(on subjectID: String, body: String) async throws -> IssueComment? {
+        let payload = try await client.graphQL(
             ApprovalQuery.commentDocument,
             variables: ["id": subjectID, "body": body]
         )
+        let edge = (payload["addComment"] as? [String: Any])?["commentEdge"] as? [String: Any]
+        return (edge?["node"] as? [String: Any]).flatMap(IssueParser.comment(from:))
+    }
+
+    /// Rewrites one of one's own comments.
+    public func change(
+        comment id: String, _ kind: ConversationQuery.Kind, to body: String
+    ) async throws {
+        _ = try await client.graphQL(
+            ConversationQuery.document(for: kind), variables: ["id": id, "body": body]
+        )
+    }
+
+    public func close(issue id: String, as reason: ConversationQuery.Closing) async throws {
+        _ = try await client.graphQL(
+            ConversationQuery.closeDocument, variables: ["id": id, "reason": reason.rawValue]
+        )
+    }
+
+    public func reopen(issue id: String) async throws {
+        _ = try await client.graphQL(ConversationQuery.reopenDocument, variables: ["id": id])
+    }
+
+    /// Gives an issue to somebody, or takes it from them.
+    public func setAssigned(_ assigned: Bool, user: String, on issue: String) async throws {
+        _ = try await client.graphQL(
+            assigned ? ConversationQuery.assignDocument : ConversationQuery.unassignDocument,
+            variables: ["id": issue, "users": [user]]
+        )
+    }
+
+    /// Who an issue in this repository may be given to.
+    public func assigneeCandidates(
+        _ listing: ReviewerListing
+    ) async throws -> ReviewerQuery.Catalogue {
+        guard let variables = ReviewerQuery.variables(for: listing) else {
+            throw GitHubError.decoding("not a repository this app can read")
+        }
+        let payload = try await client.graphQL(
+            ConversationQuery.assigneesDocument, variables: variables
+        )
+        return try ReviewerQuery.catalogue(from: payload, in: "assignableUsers")
     }
 
     /// Sends a review that answers somebody, which takes three

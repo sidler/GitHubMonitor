@@ -154,14 +154,14 @@ public struct PullRequestDetail: Hashable, Sendable {
     /// Remarks in the conversation, which is not what a review leaves.
     /// How many were said in the conversation tab, which may be more
     /// than were read: the detail asks for the last few.
-    public let totalComments: Int
+    public internal(set) var totalComments: Int
     /// The conversation itself -- what was said about the pull request
     /// rather than about a line of it.
     ///
     /// Read here and nowhere else until now: the pane counted them and
     /// then had nothing to show, which made the one thing GitHub calls
     /// the conversation the one thing this app would not let you read.
-    public let comments: [IssueComment]
+    public internal(set) var comments: [IssueComment]
 
     /// How many are on GitHub and not here, so the pane can say so
     /// rather than quietly showing the tail as the whole thread.

@@ -1117,7 +1117,10 @@ struct InspectorColumn: View {
                 viewer: state.viewer?.login,
                 reload: { controller.reloadThread(for: item) },
                 markRead: { Task { await controller.markRead(item) } },
-                close: { controller.closeInspector() }
+                close: { controller.closeInspector() },
+                writing: ConversationWriting(
+                    state: state, controller: controller, repository: item.repository
+                )
             )
         } else if state.selectedList?.content == .issues, let item = state.inspectedIssue {
             IssueDetailView(

@@ -27,6 +27,7 @@ public enum PullRequestDetailQuery {
               id
               createdAt
               body
+              \(ConversationQuery.ownership)
               author { login avatarUrl }
             }
           }

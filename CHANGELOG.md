@@ -22,6 +22,9 @@ What changed in each released version. The app shows this file itself, under
   wrong, and the failed jobs of GitHub Actions can be run again.
 - **Merge when ready** — turn auto-merge on and off, update the branch, and
   switch between draft and ready, from the menu beside *Merge*.
+- **Answer where you read it** — comment on issues, pull requests and mentions
+  from their pane, and change what you have already sent.
+- **Issues to close and assign** — from the pane, without the browser.
 
 ## 2.19.2
 

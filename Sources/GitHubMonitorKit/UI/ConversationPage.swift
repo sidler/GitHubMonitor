@@ -136,7 +136,7 @@ struct ConversationPage: View {
                         author: comment.author,
                         avatar: comment.avatarURL,
                         when: comment.createdAt,
-                        body: comment.body
+                        body: comment.body, comment: comment
                     ) { EmptyView() }
                 }
             }
@@ -349,6 +349,7 @@ struct ConversationPage: View {
         avatar: URL?,
         when: Date?,
         body: String,
+        comment: IssueComment? = nil,
         @ViewBuilder badge: () -> Badge
     ) -> some View {
         VStack(alignment: .leading, spacing: 5) {
@@ -363,8 +364,11 @@ struct ConversationPage: View {
                 }
                 badge()
             }
-            MarkdownText(source: body)
-                .font(.callout)
+            if let comment {
+                CommentBody(comment: comment).font(.callout)
+            } else {
+                MarkdownText(source: body).font(.callout)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -677,7 +681,7 @@ private struct IndexedThread: View {
                             .foregroundStyle(.secondary)
                             .help(RelativeTime.absolute(comment.createdAt))
                     }
-                    MarkdownText(source: comment.body)
+                    CommentBody(comment: comment)
                         .font(.callout)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

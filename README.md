@@ -435,7 +435,7 @@ reliably cover the notifications API.
 2. Give it a name such as `GitHub Monitor` and an expiry you are comfortable with
 3. Tick these scopes:
    - `repo` — read pull requests and issues, including private ones, and write
-     what you ask for: reviews, replies, labels, merges
+     what you ask for: reviews, comments, labels, assignees, merges
    - `notifications` — read notification threads and mark them read
    - `project` *(optional)* — name the boards a ticket sits on and move it to
      another column; `read:project` is enough to only read them
@@ -444,7 +444,7 @@ reliably cover the notifications API.
 
 > **Note on `repo`:** this scope grants read **and write** access to all your
 > repositories. The app writes only when you press something that says so —
-> sending a review, resolving a conversation, setting a label, merging — but the
+> sending a review, writing a comment, closing an issue, merging — but the
 > token itself can do more than that. This is a GitHub limitation of classic
 > tokens: there is no read-only variant that still covers private repositories.
 

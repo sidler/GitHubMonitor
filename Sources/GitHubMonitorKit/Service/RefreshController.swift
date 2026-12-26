@@ -640,7 +640,9 @@ public final class RefreshController {
         state.openedDiffs = []
         state.approval = .idle
         state.merging = .idle
-        state.pullRequestWork = [:]
+        state.itemWork = [:]
+        state.unsentReplies = [:]
+        state.repositoryAssignees = [:]
         state.checkProblems = [:]
         // A repository's labels and the people who may be named in it are
         // as much the account's business as anything else here: on a
@@ -2604,8 +2606,10 @@ public final class RefreshController {
     /// Bound to the commit the row shows. Where somebody has pushed since,
     /// GitHub refuses, and says why.
     public func perform(_ action: PullRequestAction, on item: PullRequestItem) {
-        work(on: item, saying: action.progress) { service in
+        work(on: item.id, saying: action.progress) { service in
             try await service.perform(action, on: item.id, head: item.headCommit)
+        } then: { controller in
+            await controller.readDetailAgain(for: item.id)
         }
     }
 
@@ -2614,23 +2618,158 @@ public final class RefreshController {
         guard case .loaded(let detail) = state.pullRequestDetails[item.id] else { return }
         let runs = CheckQuery.failedRuns(of: detail.checks, in: item.repository)
         guard !runs.isEmpty else { return }
-        work(on: item, saying: "Starting the failed checks again\u{2026}") { service in
+        work(on: item.id, saying: "Starting the failed checks again\u{2026}") { service in
             for run in runs {
                 try await service.rerunFailedJobs(inRepository: item.repository, run: run)
+            }
+        } then: { controller in
+            await controller.readDetailAgain(for: item.id)
+        }
+    }
+
+    // MARK: - Issues, from their pane
+
+    public func close(_ item: IssueItem, as reason: ConversationQuery.Closing) {
+        work(on: item.id, saying: "Closing\u{2026}") { service in
+            try await service.close(issue: item.id, as: reason)
+        } then: { controller in
+            await controller.readIssueAgain(item.id)
+        }
+    }
+
+    public func reopen(_ item: IssueItem) {
+        work(on: item.id, saying: "Reopening\u{2026}") { service in
+            try await service.reopen(issue: item.id)
+        } then: { controller in
+            await controller.readIssueAgain(item.id)
+        }
+    }
+
+    private func readIssueAgain(_ id: String) async {
+        let scopes = state.viewer?.scopes
+        guard let service, state.issueDetails[id] != nil,
+            let detail = try? await service.issueDetail(
+                id: id,
+                projects: scopes?.has(LinkedItemQuery.projectScope) ?? false,
+                columns: scopes?.has(LinkedItemQuery.columnScope) ?? false
+            ), !Task.isCancelled
+        else { return }
+        state.issueDetails[id] = .loaded(detail)
+    }
+
+    public func loadAssignees(for repository: String, matching query: String = "") {
+        let listing = ReviewerListing(repository: repository, query: query)
+        guard state.repositoryAssignees[listing] == nil, let service else { return }
+        state.repositoryAssignees[listing] = .loading
+        accountTask { [weak self] in
+            do {
+                let people = try await service.assigneeCandidates(listing)
+                guard let self, !Task.isCancelled else { return }
+                state.repositoryAssignees[listing] = .loaded(people)
+            } catch {
+                guard let self, !Task.isCancelled else { return }
+                state.repositoryAssignees[listing] = .failed(error.localizedDescription)
             }
         }
     }
 
-    private func work(
-        on item: PullRequestItem, saying what: String,
-        _ request: @escaping @Sendable (GitHubService) async throws -> Void
-    ) {
-        guard state.pullRequestWork[item.id]?.isWorking != true else { return }
+    /// Gives an issue to somebody, or takes it from them.
+    ///
+    /// Shown at once and put back if GitHub refuses, the labels' bargain:
+    /// the way back is the same click.
+    public func setAssigned(_ assigned: Bool, _ person: ReviewerCandidate, on issueID: String) {
+        guard let service, case .loaded(let detail) = state.issueDetails[issueID] else { return }
+        let others = detail.assignees.filter {
+            $0.caseInsensitiveCompare(person.login) != .orderedSame
+        }
+        state.issueDetails[issueID] = .loaded(
+            detail.withAssignees(assigned ? others + [person.login] : others)
+        )
+        state.itemWork[issueID] = nil
+        accountTask { [weak self] in
+            do {
+                try await service.setAssigned(assigned, user: person.id, on: issueID)
+            } catch {
+                guard let self, !Task.isCancelled else { return }
+                if case .loaded(let now) = state.issueDetails[issueID] {
+                    state.issueDetails[issueID] = .loaded(now.withAssignees(detail.assignees))
+                }
+                state.itemWork[issueID] = .failed(error.localizedDescription)
+            }
+        }
+    }
+
+    // MARK: - Saying something at once
+
+    /// Writes a comment on an issue or a pull request, outside any review.
+    ///
+    /// The words stay in the box until GitHub has them, so a failure costs
+    /// a second press and not a second writing.
+    public func reply(on subjectID: String) {
+        let written = (state.unsentReplies[subjectID] ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let key = Self.replyKey(subjectID)
+        guard !written.isEmpty, state.itemWork[key]?.isWorking != true else { return }
         guard let service else {
-            state.pullRequestWork[item.id] = .failed(GitHubError.noToken.localizedDescription)
+            state.itemWork[key] = .failed(GitHubError.noToken.localizedDescription)
             return
         }
-        state.pullRequestWork[item.id] = .working(what)
+        state.itemWork[key] = .working("Sending\u{2026}")
+        accountTask { [weak self] in
+            do {
+                let comment = try await service.comment(on: subjectID, body: written)
+                guard let self, !Task.isCancelled else { return }
+                state.unsentReplies[subjectID] = nil
+                state.itemWork[key] = nil
+                if let comment { state.append(comment, to: subjectID) }
+            } catch {
+                guard let self, !Task.isCancelled else { return }
+                state.itemWork[key] = .failed(error.localizedDescription)
+            }
+        }
+    }
+
+    /// Where the sending of a reply is followed. Apart from the subject's
+    /// own work: a comment can go out while a branch is being updated.
+    public static func replyKey(_ subjectID: String) -> String { "reply.\(subjectID)" }
+
+    /// Rewrites one of one's own comments.
+    public func change(_ comment: IssueComment, to body: String) {
+        let written = body.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let kind = comment.editing, !written.isEmpty, written != comment.body,
+            state.itemWork[comment.id]?.isWorking != true
+        else { return }
+        guard let service else {
+            state.itemWork[comment.id] = .failed(GitHubError.noToken.localizedDescription)
+            return
+        }
+        state.itemWork[comment.id] = .working("Saving\u{2026}")
+        accountTask { [weak self] in
+            do {
+                try await service.change(comment: comment.id, kind, to: written)
+                guard let self, !Task.isCancelled else { return }
+                state.itemWork[comment.id] = nil
+                state.rewrite(comment.id, to: written)
+            } catch {
+                guard let self, !Task.isCancelled else { return }
+                state.itemWork[comment.id] = .failed(error.localizedDescription)
+            }
+        }
+    }
+
+    /// Asks GitHub to do something, says so while it does, and reads again
+    /// what it changed.
+    private func work(
+        on id: String, saying what: String,
+        _ request: @escaping @Sendable (GitHubService) async throws -> Void,
+        then follow: @escaping @MainActor (RefreshController) async -> Void
+    ) {
+        guard state.itemWork[id]?.isWorking != true else { return }
+        guard let service else {
+            state.itemWork[id] = .failed(GitHubError.noToken.localizedDescription)
+            return
+        }
+        state.itemWork[id] = .working(what)
         accountTask { [weak self] in
             do {
                 try await request(service)
@@ -2640,12 +2779,12 @@ public final class RefreshController {
                 try? await Task.sleep(for: .seconds(2))
                 guard let self, !Task.isCancelled else { return }
                 await refresh()
-                await readDetailAgain(for: item.id)
-                state.pullRequestWork[item.id] = nil
+                await follow(self)
+                state.itemWork[id] = nil
             } catch {
                 guard let self, !Task.isCancelled else { return }
                 Log.api.error("action failed: \(error.localizedDescription, privacy: .public)")
-                state.pullRequestWork[item.id] = .failed(error.localizedDescription)
+                state.itemWork[id] = .failed(error.localizedDescription)
             }
         }
     }

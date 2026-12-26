@@ -148,7 +148,7 @@ public enum PullRequestAction: Hashable, Sendable {
 }
 
 /// Where one of those stands, or the re-running of checks.
-public enum PullRequestWork: Equatable, Sendable {
+public enum ItemWork: Equatable, Sendable {
     case working(String)
     case failed(String)
 

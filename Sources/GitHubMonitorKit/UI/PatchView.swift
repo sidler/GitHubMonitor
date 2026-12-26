@@ -79,6 +79,8 @@ struct DiffOverlay: View {
     /// How to reach every file of the commit, not only the changed ones.
     /// Nil leaves the tree to the diff.
     var checkout: CheckoutAccess?
+    /// What changing one's own sent comments needs. Nil leaves them to read.
+    var conversationWriting: ConversationWriting?
     /// What the detail pane shows, for the strip down the right-hand
     /// side. Nil leaves the window a diff and nothing else.
     var inspector: PullRequestDetailView?
@@ -951,6 +953,7 @@ struct DiffOverlay: View {
             }
             }
             .environment(\.diffFind, find.marks)
+            .environment(\.conversationWriting, conversationWriting)
         }
     }
 

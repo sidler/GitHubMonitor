@@ -71,7 +71,11 @@ struct TokenPurposeTests {
     /// without naming it here should fail, which is the point.
     @Test("Every kind of write the app does is named")
     func namesEveryWrite() {
-        for write in ["remarks", "review", "resolving", "labels", "viewed", "merging"] {
+        for write in [
+            "remarks", "review", "resolving", "labels", "viewed", "merging",
+            "comments", "review requests", "assigning", "closing", "failed checks", "auto-merge",
+            "updating its branch", "draft",
+        ] {
             #expect(
                 repoPurpose.localizedCaseInsensitiveContains(write),
                 "the repo scope does not say it writes \(write)"

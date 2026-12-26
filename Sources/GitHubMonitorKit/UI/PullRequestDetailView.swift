@@ -66,6 +66,9 @@ struct PullRequestDetailView: View {
                         ConversationView(
                             comments: detail.comments, total: detail.totalComments
                         )
+                        if let conversation {
+                            ReplyBox(writing: conversation, subjectID: item.id).id(item.id)
+                        }
                         // Then how it got there, and then which files it
                         // moved.
                         if let writing, detail.commitCount > 0 {
@@ -95,6 +98,15 @@ struct PullRequestDetailView: View {
             mergeNote
             footer
         }
+        .environment(\.conversationWriting, conversation)
+    }
+
+    private var conversation: ConversationWriting? {
+        writing.map {
+            ConversationWriting(
+                state: $0.state, controller: $0.controller, repository: item.repository
+            )
+        }
     }
 
     /// Why the merge button is grey, or why the last press merged
@@ -112,7 +124,9 @@ struct PullRequestDetailView: View {
     @ViewBuilder
     private var mergeNote: some View {
         if let writing {
-            if let work = writing.state.pullRequestWork[item.id] { workNote(work) }
+            if let work = writing.state.itemWork[item.id] {
+                WorkNote(work: work).padding(.horizontal, 14).padding(.bottom, 6)
+            }
             if item.isAutoMergeArmed, item.state == .open {
                 note("Merges by itself once everything it needs has passed.", "bolt.badge.clock")
             }
@@ -143,26 +157,6 @@ struct PullRequestDetailView: View {
         .foregroundStyle(Color(nsColor: .secondaryLabelColor))
         .padding(.horizontal, 14)
         .padding(.bottom, 6)
-    }
-
-    /// What was asked of GitHub from the menu and how it stands, in the
-    /// same place the merge button says it.
-    @ViewBuilder
-    private func workNote(_ work: PullRequestWork) -> some View {
-        switch work {
-        case .working(let what):
-            HStack(spacing: 6) {
-                ProgressView().controlSize(.mini)
-                Text(what)
-                Spacer(minLength: 0)
-            }
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, 14)
-            .padding(.bottom, 6)
-        case .failed(let why):
-            note(why, "exclamationmark.triangle").foregroundStyle(Ink.orange)
-        }
     }
 
     // MARK: - Chrome
@@ -629,7 +623,7 @@ struct PullRequestDetailView: View {
                         Image(systemName: "arrow.clockwise")
                     }
                     .buttonStyle(.accessoryBar)
-                    .disabled(writing.state.pullRequestWork[item.id]?.isWorking == true)
+                    .disabled(writing.state.itemWork[item.id]?.isWorking == true)
                     .help("Run the failed checks again")
                     .accessibilityLabel("Run the failed checks again")
                 }

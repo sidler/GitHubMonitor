@@ -65,7 +65,19 @@ struct IssueDetailView: View {
                 .padding(14)
             }
 
+            if let work = labelling?.state.itemWork[item.id] {
+                WorkNote(work: work).padding(.horizontal, 14).padding(.bottom, 6)
+            }
             footer
+        }
+        .environment(\.conversationWriting, conversation)
+    }
+
+    private var conversation: ConversationWriting? {
+        labelling.map {
+            ConversationWriting(
+                state: $0.state, controller: $0.controller, repository: item.repository
+            )
         }
     }
 
@@ -108,6 +120,10 @@ struct IssueDetailView: View {
                     projects: detail.projects,
                     board: boardWriting
                 )
+                if let labelling, detail.abilities.canAssign {
+                    AssigneePicker(editing: labelling, item: item, assigned: detail.assignees)
+                        .id(item.id)
+                }
             }
 
             // First of the three lines under the title: what this issue
@@ -211,6 +227,9 @@ struct IssueDetailView: View {
                     Label("Open on GitHub", systemImage: "arrow.up.forward.square")
                 }
                 Spacer()
+                if let labelling, case .loaded(let detail) = detail {
+                    IssueStateMenu(item: item, detail: detail, writing: labelling)
+                }
                 Button(action: reload) {
                     Image(systemName: "arrow.clockwise")
                 }
@@ -233,8 +252,12 @@ struct IssueDetailView: View {
         }
     }
 
+    @ViewBuilder
     private func thread(of detail: IssueDetail) -> some View {
         ConversationView(comments: detail.comments, total: detail.totalComments)
+        if let conversation {
+            ReplyBox(writing: conversation, subjectID: item.id).id(item.id)
+        }
     }
 }
 

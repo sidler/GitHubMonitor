@@ -534,6 +534,11 @@ public final class MainWindowController: NSObject, NSWindowDelegate, NSToolbarDe
                     )
                 }
             },
+            conversationWriting: item.map { item in
+                ConversationWriting(
+                    state: state, controller: controller, repository: item.repository
+                )
+            },
             inspector: item.map { inspector(for: $0, in: opened) },
             showsInspector: state.settings.showsDiffInspector,
             setShowsInspector: { [state] in state.settings.showsDiffInspector = $0 },

@@ -437,8 +437,14 @@ public final class AppState {
     /// Where an approval stands, for the one pull request being approved.
     public var approval: ApprovalState = .idle
     public var merging: MergeState = .idle
-    /// What is being done to a pull request from its pane, by its id.
-    public var pullRequestWork: [String: PullRequestWork] = [:]
+    /// What is being done to something from its pane, by its id: a pull
+    /// request, an issue, a comment being rewritten.
+    public var itemWork: [String: ItemWork] = [:]
+    /// Comments being written in a pane, by what they are written on. Kept
+    /// here so that looking at another row does not lose half a sentence.
+    public var unsentReplies: [String: String] = [:]
+    /// Who an issue may be given to, per repository and filter.
+    public var repositoryAssignees: [ReviewerListing: ReviewerCatalogueState] = [:]
     /// Why checks failed, by the check's id, for the ones somebody opened.
     public var checkProblems: [String: CheckProblemsState] = [:]
     /// Reviews somebody is part way through writing, by pull request.
@@ -519,6 +525,63 @@ public final class AppState {
             sidebarSelection = .list(id: first.id, repository: nil)
         }
         normaliseSelection()
+    }
+
+    // MARK: - Conversations
+
+    /// Puts a comment that was just written into every place that shows
+    /// that conversation, at its end.
+    func append(_ comment: IssueComment, to subjectID: String) {
+        if case .loaded(var detail) = issueDetails[subjectID] {
+            detail.comments.append(comment)
+            detail.totalComments += 1
+            issueDetails[subjectID] = .loaded(detail)
+        }
+        if case .loaded(var detail) = pullRequestDetails[subjectID] {
+            detail.comments.append(comment)
+            detail.totalComments += 1
+            pullRequestDetails[subjectID] = .loaded(detail)
+        }
+        for (id, thread) in notificationThreads {
+            guard case .loaded(var detail) = thread, detail.subjectID == subjectID else { continue }
+            detail.comments.append(comment)
+            detail.totalComments += 1
+            notificationThreads[id] = .loaded(detail)
+        }
+    }
+
+    /// Changes the words of a comment wherever it is on screen.
+    func rewrite(_ commentID: String, to body: String) {
+        func rewritten(_ comments: [IssueComment]) -> [IssueComment]? {
+            guard let index = comments.firstIndex(where: { $0.id == commentID }) else { return nil }
+            var changed = comments
+            changed[index].body = body
+            return changed
+        }
+        for (id, detail) in issueDetails {
+            guard case .loaded(var detail) = detail, let changed = rewritten(detail.comments)
+            else { continue }
+            detail.comments = changed
+            issueDetails[id] = .loaded(detail)
+        }
+        for (id, detail) in pullRequestDetails {
+            guard case .loaded(var detail) = detail, let changed = rewritten(detail.comments)
+            else { continue }
+            detail.comments = changed
+            pullRequestDetails[id] = .loaded(detail)
+        }
+        for (id, detail) in notificationThreads {
+            guard case .loaded(var detail) = detail, let changed = rewritten(detail.comments)
+            else { continue }
+            detail.comments = changed
+            notificationThreads[id] = .loaded(detail)
+        }
+        for (id, threads) in reviewThreads {
+            for (index, thread) in threads.enumerated() {
+                guard let changed = rewritten(thread.comments) else { continue }
+                reviewThreads[id]?[index].comments = changed
+            }
+        }
     }
 
     // MARK: - Lists

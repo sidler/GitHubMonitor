@@ -26,7 +26,7 @@ struct PullRequestActionsMenu: View {
             }
             .menuIndicator(.hidden)
             .fixedSize()
-            .disabled(writing.state.pullRequestWork[item.id]?.isWorking == true)
+            .disabled(writing.state.itemWork[item.id]?.isWorking == true)
             .help("Auto-merge, updating the branch, draft or ready")
             .accessibilityLabel("More actions")
             .confirmationDialog(
