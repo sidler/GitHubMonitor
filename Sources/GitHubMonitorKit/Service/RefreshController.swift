@@ -1734,7 +1734,7 @@ public final class RefreshController {
             let files,
             !Task.isCancelled
         else { return }
-        state.openDiff(
+        open(
             OpenedDiff(
                 pullRequestID: id, path: first.path, files: files,
                 url: item.url, commit: item.headCommit
@@ -1972,23 +1972,79 @@ public final class RefreshController {
     /// one reading.
     public func addRemark(
         to item: PullRequestItem, path: String, line: Int, startLine: Int? = nil,
-        side: ReviewThread.Side, body: String, suggested: Bool = false
+        side: ReviewThread.Side, body: String
     ) {
         let written = body.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !written.isEmpty else { return }
 
-        var draft = state.reviewDrafts[item.id]
-            // The commit the first remark was written against. The whole
-            // review is bound to it, the way the approval is: if somebody
-            // pushes while this is half written, these line numbers point
-            // at other code.
-            ?? ReviewDraft(pullRequestID: item.id, commit: item.headCommit)
+        var draft = draft(for: item)
         draft.add(
             DraftComment(
-                path: path, line: line, startLine: startLine, side: side,
-                body: written, suggested: suggested
+                path: path, line: line, startLine: startLine, side: side, body: written,
+                code: code(
+                    at: (startLine ?? line)...line, of: path, side: side,
+                    in: filesOnScreen(of: item.id)
+                )
             )
         )
+        keep(draft)
+    }
+
+    /// The review being written for this pull request, or a new one bound
+    /// to the commit on screen.
+    ///
+    /// The commit of the diff that is open, not the newest head: a refresh
+    /// may have learned of a push while an older diff is still being read,
+    /// and the remarks are about what is being read.
+    private func draft(for item: PullRequestItem) -> ReviewDraft {
+        state.reviewDrafts[item.id]
+            ?? ReviewDraft(pullRequestID: item.id, commit: commitBeingRead(of: item))
+    }
+
+    /// The commit whose diff is on screen, or the head where none is.
+    func commitBeingRead(of item: PullRequestItem) -> String? {
+        state.openedDiff(for: item.id)?.commit ?? item.headCommit
+    }
+
+    private func filesOnScreen(of id: String) -> [ChangedFile] {
+        if let opened = state.openedDiff(for: id) { return opened.files }
+        if case .loaded(let files) = state.changedFiles[id] { return files }
+        return []
+    }
+
+    private func code(
+        at lines: ClosedRange<Int>, of path: String, side: ReviewThread.Side,
+        in files: [ChangedFile]
+    ) -> RemarkedCode? {
+        files.first { $0.path == path }?.patch.flatMap {
+            RemarkAnchoring.code(at: lines, side: side, in: $0)
+        }
+    }
+
+    /// Moves a half-written review to the diff that is about to be read.
+    ///
+    /// Done as the diff opens rather than when the push is noticed: only
+    /// then are the new files here, and only then is anybody looking who
+    /// can deal with a remark that lost its lines.
+    public func carryDraft(for id: String, to commit: String?, files: [ChangedFile]) {
+        guard let commit, let draft = state.reviewDrafts[id], let written = draft.commit
+        else { return }
+        let moved = written == commit
+            ? draft.rememberingCode(from: files) : draft.carried(to: commit, files: files)
+        if moved != draft { keep(moved) }
+    }
+
+    /// Opens a diff, with the review being written brought along to it.
+    public func open(_ diff: OpenedDiff) {
+        carryDraft(for: diff.pullRequestID, to: diff.commit, files: diff.files)
+        state.openDiff(diff)
+    }
+
+    /// Makes a comment for the conversation out of a remark that has no
+    /// line any more.
+    public func makeNote(of id: UUID, in pullRequestID: String) {
+        guard var draft = state.reviewDrafts[pullRequestID] else { return }
+        draft.makeNote(of: id)
         keep(draft)
     }
 
@@ -2013,8 +2069,7 @@ public final class RefreshController {
     /// strings would keep the window asking whether to discard an unsent
     /// review that nobody wrote.
     private func change(_ item: PullRequestItem, _ edit: (inout ReviewDraft) -> Void) {
-        var draft = state.reviewDrafts[item.id]
-            ?? ReviewDraft(pullRequestID: item.id, commit: item.headCommit)
+        var draft = draft(for: item)
         edit(&draft)
         if draft.isEmpty {
             discardDraft(for: item.id)
@@ -2064,7 +2119,9 @@ public final class RefreshController {
     /// What it proposes goes into the draft whatever is on screen.
     public func startFullReview(of item: PullRequestItem, files: [ChangedFile]) {
         guard state.fullReviews[item.id]?.isRunning != true else { return }
-        guard let commit = item.headCommit else {
+        // The commit the files are from, which is not the head once somebody
+        // has pushed over an open diff.
+        guard let commit = commitBeingRead(of: item) else {
             state.fullReviews[item.id] = .failed(
                 "This pull request has not been read since the app learned which commit it is at. Refresh and try again."
             )
@@ -2123,7 +2180,7 @@ public final class RefreshController {
                     onActivity: saw
                 )
                 try Task.checkCancellation()
-                self?.land(outcome, on: item, commit: commit)
+                self?.land(outcome, on: item, commit: commit, files: files)
             } catch is CancellationError {
                 // Stopped at somebody's word: nothing to say, nothing kept.
                 self?.state.fullReviews[id] = nil
@@ -2246,12 +2303,33 @@ public final class RefreshController {
     /// The summary joins whatever the review already says about the whole
     /// rather than replacing it: somebody may have written a sentence of
     /// their own before pressing the button, and that is theirs.
-    private func land(_ outcome: FullReview.Outcome, on item: PullRequestItem, commit: String) {
+    ///
+    /// It read one commit, and by the time it is done the review may stand
+    /// on another. Whichever side is not on screen is the one that moves.
+    private func land(
+        _ outcome: FullReview.Outcome, on item: PullRequestItem, commit: String,
+        files: [ChangedFile]
+    ) {
+        var found = ReviewDraft(pullRequestID: item.id, commit: commit)
         for remark in outcome.remarks {
-            addRemark(
-                to: item, path: remark.path, line: remark.line, side: .new,
-                body: remark.badged, suggested: true
+            found.add(
+                DraftComment(
+                    path: remark.path, line: remark.line, side: .new,
+                    body: remark.badged, suggested: true,
+                    code: code(at: remark.line...remark.line, of: remark.path, side: .new, in: files)
+                )
             )
+        }
+        if let opened = state.openedDiff(for: item.id), let reading = opened.commit,
+            reading != commit {
+            found = found.carried(to: reading, files: opened.files)
+        } else {
+            carryDraft(for: item.id, to: commit, files: files)
+        }
+        if !found.comments.isEmpty {
+            var draft = state.reviewDrafts[item.id] ?? found
+            if state.reviewDrafts[item.id] != nil { draft.comments += found.comments }
+            keep(draft)
         }
         if outcome.summary != nil || !outcome.notes.isEmpty {
             change(item) { draft in
@@ -2275,12 +2353,12 @@ public final class RefreshController {
                 )
             )
         }
-        let found = outcome.remarks.count + outcome.notes.count
+        let count = outcome.remarks.count + outcome.notes.count
         Notifier.say(
             "Full review done", about: item,
-            saying: found == 0
+            saying: count == 0
                 ? "Nothing worth remarking on."
-                : "\(found) finding\(found == 1 ? "" : "s") waiting in your review."
+                : "\(count) finding\(count == 1 ? "" : "s") waiting in your review."
         )
     }
 
@@ -2293,8 +2371,7 @@ public final class RefreshController {
         let written = body.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !written.isEmpty else { return }
 
-        var draft = state.reviewDrafts[item.id]
-            ?? ReviewDraft(pullRequestID: item.id, commit: item.headCommit)
+        var draft = draft(for: item)
         draft.add(
             DraftComment(
                 path: thread.path,
@@ -2485,7 +2562,9 @@ public final class RefreshController {
         state.approval = .checking(pullRequestID: item.id)
         do {
             let head = try await service.head(of: item.id)
-            if let refusal = ApprovalQuery.refusal(comparing: head, against: item.headCommit) {
+            if let refusal = ApprovalQuery.refusal(
+                comparing: head, against: commitBeingRead(of: item)
+            ) {
                 state.approval = .failed(
                     pullRequestID: item.id,
                     message: refusal.localizedDescription
@@ -2509,7 +2588,7 @@ public final class RefreshController {
     /// only when something actually happened.
     @discardableResult
     public func approve(_ item: PullRequestItem) async -> Bool {
-        guard let service, let commit = item.headCommit else {
+        guard let service, let commit = commitBeingRead(of: item) else {
             state.approval = .failed(
                 pullRequestID: item.id,
                 message: "This pull request has not been read since the app learned to approve. Refresh and try again."
@@ -2526,7 +2605,16 @@ public final class RefreshController {
         if let written = draft?.commit, written != commit {
             state.approval = .failed(
                 pullRequestID: item.id,
-                message: "Somebody pushed since these remarks were written, so they no longer point at the lines they were about. Reopen the diff and look again."
+                message: "Somebody pushed since these remarks were written. Open the diff again: remarks whose lines are still there move with them."
+            )
+            return false
+        }
+        if let lost = draft?.adrift.count, lost > 0 {
+            state.approval = .failed(
+                pullRequestID: item.id,
+                message: lost == 1
+                    ? "One remark lost its lines to a push. Decide what becomes of it on the conversation page."
+                    : "\(lost) remarks lost their lines to a push. Decide what becomes of them on the conversation page."
             )
             return false
         }

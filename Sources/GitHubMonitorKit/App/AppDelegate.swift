@@ -229,7 +229,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
                         let file = files.first { $0.path.contains(wanted) }
                             ?? files.first { $0.path == here }
                             ?? files[0]
-                        state.openDiff(OpenedDiff(
+                        controller.open(OpenedDiff(
                             pullRequestID: id, path: file.path, files: files,
                             url: item.url, commit: item.headCommit
                         ))

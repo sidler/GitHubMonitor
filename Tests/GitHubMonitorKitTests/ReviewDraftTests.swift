@@ -636,6 +636,31 @@ struct WholeReviewWritingTests {
         #expect(state.reviewDrafts[item.id]?.commit == "abc")
     }
 
+    /// The refresh may know of a push the reader has not seen yet.
+    @Test("A remark belongs to the commit on screen, not to the newest head")
+    func boundToWhatIsRead() {
+        let (state, controller, item) = made()
+        let patch = "@@ -1,1 +1,2 @@\n let a = 1\n+let theAnswer = 42"
+        let file = ChangedFile(
+            path: "a.swift", additions: 1, deletions: 0, change: .modified, patch: patch
+        )
+        controller.open(OpenedDiff(
+            pullRequestID: item.id, path: nil, files: [file], url: item.url, commit: "older"
+        ))
+        controller.addRemark(to: item, path: "a.swift", line: 2, side: .new, body: "Why 42?")
+        #expect(state.reviewDrafts[item.id]?.commit == "older")
+
+        let moved = ChangedFile(
+            path: "a.swift", additions: 2, deletions: 0, change: .modified,
+            patch: "@@ -1,1 +1,3 @@\n let a = 1\n+let b = 2\n+let theAnswer = 42"
+        )
+        controller.open(OpenedDiff(
+            pullRequestID: item.id, path: nil, files: [moved], url: item.url, commit: "abc"
+        ))
+        #expect(state.reviewDrafts[item.id]?.commit == "abc")
+        #expect(state.reviewDrafts[item.id]?.comments.first?.line == 3)
+    }
+
     /// The two are separate: GitHub notifies for one as a review and for
     /// the other as a comment, and writing one must not touch the other.
     @Test("The review's words and the conversation's are kept apart")

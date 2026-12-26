@@ -1147,7 +1147,7 @@ struct InspectorColumn: View {
                     // query carries every comment body, and this is the
                     // first moment anybody will read them.
                     controller.loadReviewThreadsIfNeeded(for: item.id)
-                    state.openDiff(OpenedDiff(
+                    controller.open(OpenedDiff(
                         pullRequestID: item.id, path: file.path, files: files,
                         url: item.url, commit: item.headCommit
                     ))

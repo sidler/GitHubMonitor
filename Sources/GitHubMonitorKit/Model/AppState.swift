@@ -475,6 +475,10 @@ public final class AppState {
         }
     }
 
+    public func openedDiff(for pullRequestID: String) -> OpenedDiff? {
+        openedDiffs.first { $0.pullRequestID == pullRequestID }
+    }
+
     public func closeDiff(_ pullRequestID: String) {
         openedDiffs.removeAll { $0.pullRequestID == pullRequestID }
     }

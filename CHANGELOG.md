@@ -3,6 +3,14 @@
 What changed in each released version. The app shows this file itself, under
 *GitHub Monitor → What's New*.
 
+## Unreleased
+
+- **A push no longer blocks your review** — unsent remarks move to the new
+  commit with their lines; those that lost theirs are listed, to keep as a
+  note or delete.
+- **Discard a review** — everything written and not sent goes with one press
+  on the conversation page.
+
 ## 2.19.2
 
 - **⌘F searches the selection** — words selected in the diff become the

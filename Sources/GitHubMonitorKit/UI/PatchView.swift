@@ -289,6 +289,7 @@ struct DiffOverlay: View {
             header
             Divider()
             if movedOn { movedOnNotice }
+            if let lost = draft?.adrift.count, lost > 0 { adriftNotice(lost) }
             HStack(spacing: 0) {
                 index
                 handle
@@ -325,6 +326,27 @@ struct DiffOverlay: View {
             Text("This pull request has been pushed to since you opened it.")
             if let reload {
                 Button("Reload", action: reload)
+                    .controlSize(.small)
+                    .help("Opens the new diff. What you have written comes along, on the same lines where they are still there.")
+            }
+            Spacer(minLength: 0)
+        }
+        .font(.caption)
+        .foregroundStyle(Ink.orange)
+        .padding(.vertical, 5)
+        .padding(.horizontal, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Ink.orange.opacity(0.1))
+    }
+
+    private func adriftNotice(_ lost: Int) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "exclamationmark.triangle.fill")
+            Text(lost == 1
+                ? "One of your unsent remarks lost its lines to a push."
+                : "\(lost) of your unsent remarks lost their lines to a push.")
+            if conversation != nil {
+                Button("Show") { go(to: ChangedFile.conversationPath) }
                     .controlSize(.small)
             }
             Spacer(minLength: 0)

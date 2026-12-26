@@ -382,7 +382,14 @@ public final class MainWindowController: NSObject, NSWindowDelegate, NSToolbarDe
                     },
                     removeNote: { [controller] id in
                         controller.removeNote(id, in: item.id)
-                    }
+                    },
+                    removeRemark: { [controller] id in
+                        controller.removeRemark(id, in: item.id)
+                    },
+                    makeNote: { [controller] id in
+                        controller.makeNote(of: id, in: item.id)
+                    },
+                    discard: { [controller] in controller.discardDraft(for: item.id) }
                 )
             },
             draft: state.reviewDrafts[opened.pullRequestID],
@@ -443,6 +450,9 @@ public final class MainWindowController: NSObject, NSWindowDelegate, NSToolbarDe
                     guard let self else { return }
                     controller.reloadDetail(for: opened.pullRequestID)
                     state.closeDiff(opened.pullRequestID)
+                    // Back on the new commit, with the unsent remarks
+                    // brought along: whoever pressed this was reading.
+                    controller.openReviews(for: [opened.pullRequestID])
                 }
             },
             expanding: item.map { item in
