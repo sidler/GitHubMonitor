@@ -23,13 +23,16 @@ The project page is at <https://sidler.github.io/GitHubMonitor/>.
 - Answer conversations and settle them; `@` offers the people the mention will actually reach
 - Approve, request changes, or merge — each bound to the commit you read, refused if somebody pushed since
 - One page holding everything said about it: the reviews, the plain comments, every conversation on the diff, and the remarks you have not sent
+- After a push, read only what is new since your last review; what you had not sent yet comes along
+- See why a check failed and run it again, turn auto-merge on, update the branch, switch between draft and ready
 - Set and clear labels, read a pull request's commits, see the pictures in a description
 
 **Know what is waiting**
 
 - Lists you define, in GitHub's own search syntax, as pull requests or issues
 - Rows that answer at a glance: checks, review state, whether it still merges, how long it has waited on *you*
-- Unread mentions, from the notifications API
+- Unread mentions, from the notifications API, answered from the pane they are read in
+- Notifications for the lists you choose, and rows you can put off until tomorrow, next week or the next push
 - Where a ticket stands: who it is on, the boards it sits on, and the column it is in on each
 - Charts: who is carrying what, how a repository moves over time, and how you yourself review
 
@@ -62,6 +65,22 @@ merged. `@me` is you, and GitHub resolves team membership itself. Lists page to
 **Unread mentions.** Unread notification threads matching the reasons you care
 about. Not a search, so not a list: they come from the notifications API, which
 has an hourly allowance of its own.
+
+**Notifications, where you ask for them.** Off to begin with, and switched on
+per list under *Settings → Lists*: a new review request, a mention, and — on
+your own pull requests — a review or a failed check. A click opens what it is
+about.
+
+**Not now.** Right-click a pull request to put it off until tomorrow, next week
+or the next push. It leaves the list and its count and comes back by itself; a
+line under the list says how many are put off and brings any of them back. This
+is kept on your Mac: nobody on GitHub is told.
+
+**Any pull request, by its link.** ⌘O takes a link, `owner/repository#12`, or
+the number alone where a repository is on screen, and opens the review whether
+or not a list holds it. From outside the app,
+`githubmonitor://open?url=<link>` does the same — for a bookmarklet, a script or
+a launcher.
 
 **Rows that answer at a glance.** Review decision, check results, whether the
 pull request still merges into its base branch, how far the review has got, and
@@ -115,6 +134,16 @@ review and wrong for forty-three files, where the file you were reading is
 easier to scroll past than to find again. A pager in the diff's header — or ⌥←
 and ⌥→ — moves a file at a time, and the tree beside it still jumps anywhere.
 
+**Through a review by keyboard.** ⌃⌘↓ and ⌃⌘↑ go to the next and the previous
+open conversation, ⌃⌘→ to the next file not yet ticked, and ⌃⌘V ticks the one
+being read and moves on. All four are in the *View* menu.
+
+**Only what is new.** When somebody has pushed since your last review, a line
+over the diff offers just those changes, within the files of the pull request.
+Remarks can be written there on any line the whole diff has too. After a rebase
+or an amended commit there is no telling what is new, and it says so and shows
+everything.
+
 **Unified or side by side.** One column is what a patch is and fits anywhere;
 two columns put the old file beside the new one, which is what you want when a
 line was edited rather than replaced. Switched from the diff's own header,
@@ -158,7 +187,11 @@ it is asked for is a text box in Settings: what to look for, how much to say,
 and which language to say it in. Press *Analyse* there and it learns your own
 voice from your last 150 reviews that say something — your tone, what you look
 for, a few of your sentences — so its remarks read like yours. The profile is
-text you can read and change, and the brief wins where the two disagree.
+text you can read and change, and the brief wins where the two disagree. It is
+also told what has been said already — the conversations, open and settled, and
+your own unsent remarks — so it does not repeat them, and says which open points
+the code now answers. A repository can have a brief of its own, added to the
+general one.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="Docs/screenshots/dark/fullreview.png">
@@ -172,8 +205,10 @@ plus down the gutter, or shift-click the last line, and the remark covers a
 block; *Suggest* then takes those lines into a suggestion the author can commit
 with one press. Replies to
 a conversation go the same way. Everything unsent survives quitting the app,
-and is bound to the commit it was written against — if somebody pushes while a
-review is half written, it is not quietly attached to code nobody read.
+and is bound to the commit it was written against. If somebody pushes while a
+review is half written, reloading brings the remarks along to the same lines
+where those are still there; the ones whose lines are gone are listed, to keep
+as a note or delete, and never quietly attached to other code.
 
 **Conversations where they were written.** Each one stands at its line, settled
 ones shut, with the few lines of code it was about where GitHub no longer gives
@@ -205,7 +240,18 @@ again with the ↻ beside the reviewer's name, without opening a browser.
 **Merging.** From the pane, bound to the commit that was read, with the ways
 that repository allows and no others. What stands in the way is said rather
 than greyed out: a conflict, checks that have not passed, a review that was
-asked for and is missing.
+asked for and is missing. The menu beside it turns auto-merge on and off,
+updates the branch from its base, and switches between draft and ready — each
+offered only where GitHub says you may.
+
+**Checks that failed.** Each opens its log on GitHub and unfolds to what it
+reported, file and line where it named them. The failed jobs of GitHub Actions
+can be run again from the pane.
+
+**Answering, assigning, closing.** Issues, pull requests and mentions have a
+comment box in their pane; it sends at once, and keeps what you have not sent.
+Your own comments can be changed after the fact. An issue can be given to
+somebody, closed as completed or not planned, and opened again.
 
 **Labels.** The ones an item carries are shown and can be set and cleared from
 the pane, against the repository's own list, searchable where it runs to
@@ -459,7 +505,8 @@ Settings are split into six tabs.
 token is missing.
 
 **Lists** — the lists themselves: title, symbol, searches, what they show, and
-where each appears (window, popover, menu bar). Drag to reorder; the sidebar,
+where each appears (window, popover, menu bar), and whether it sends
+notifications. Drag to reorder; the sidebar,
 the popover and the menu bar all follow that order. Lists can be written to a
 file and read back, with a confirmation naming what an import would replace.
 
@@ -487,6 +534,7 @@ file and read back, with a confirmation naming what an import would replace.
 |---|---|
 | Where the clones live | The folder the app clones each repository into, once, and checks every pull request out of at its own commit. Empty means `~/Library/Application Support/GitHubMonitor/Repos`. Cloning and fetching use the app's own token. |
 | The brief | What Claude Code is asked for: what to look for, how much to say, which language. Empty means the default. |
+| Per repository | What to add to the brief in one repository. |
 | Your voice | How you review, learned from your last 150 reviews that say something, across every repository: tone, focus, a few of your own sentences. Added after the brief, which wins where they disagree. *Analyse* sends those reviews to Claude Code in full, private repositories and code included; it runs only when you press it. Empty means the brief alone is used. |
 
 **Requests**
