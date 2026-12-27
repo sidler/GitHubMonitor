@@ -18,11 +18,9 @@ public enum SampleData {
         public static let website = "octo/website"
     }
 
-    /// Avatars are asked of GitHub's own placeholder ids, so a run without
-    /// a token still draws faces rather than grey circles.
-    static func avatar(_ id: Int) -> URL? {
-        URL(string: "https://avatars.githubusercontent.com/u/\(id)?v=4")
-    }
+    /// Drawn faces, see `SampleAvatars`: nobody's photograph, and there
+    /// without a token or a network.
+    static func avatar(_ id: Int) -> URL? { SampleAvatars.url(id) }
 
     static func url(_ repository: String, _ number: Int) -> URL {
         URL(string: "https://github.com/\(repository)/pull/\(number)")!
@@ -490,11 +488,11 @@ public enum SampleData {
     A small picture stays small — a badge blown up to the width of the
     pane is not a bigger badge:
 
-    ![a small one](https://avatars.githubusercontent.com/u/9919?s=48)
+    ![a small one](https://avatars.example/6?s=48)
 
     The tag GitHub writes when a file is dragged into the box:
 
-    <img width="1295" alt="Image" src="https://avatars.githubusercontent.com/u/9919?s=400" />
+    <img width="1295" alt="Image" src="https://avatars.example/6?s=400" />
 
     And one nothing can fetch, which becomes a way to the browser:
 

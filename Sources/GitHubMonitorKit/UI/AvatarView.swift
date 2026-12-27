@@ -22,6 +22,14 @@ public final class AvatarCache {
         images[url]
     }
 
+    /// Puts the sample content's drawings where its rows will look for
+    /// them, so that none of them is asked of the network.
+    func keepSampleAvatars() {
+        for url in SampleAvatars.ids.compactMap(SampleAvatars.url) {
+            images[url] = SampleAvatars.picture(at: url).flatMap(NSImage.init(data:))
+        }
+    }
+
     public func image(for url: URL) async -> NSImage? {
         if let image = images[url] { return image }
         if let existing = inFlight[url] { return await existing.value }
