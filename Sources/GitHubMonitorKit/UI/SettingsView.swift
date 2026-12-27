@@ -520,7 +520,7 @@ private struct GeneralSettingsView: View {
                     }
                 }
 
-                Text("\u{2303}\u{2318}E in a diff opens the line under the pointer, in a copy of the pull request at its own commit. The app makes it from the clone *Full review* uses, and removes it once the pull request is closed, unless you have changed something in it. Name the folder of your own checkouts to open those instead, as they stand \u{2014} whichever branch that is. One is found by the address of its remote, in the folder or up to two below it.")
+                Text("\u{2303}\u{2318}E in a diff opens the line under the pointer, in a copy of the pull request at its own commit. The app makes it from the clone *Full review* uses, and removes it once the pull request is closed, unless you have changed or added something in it. Name the folder of your own checkouts to open those instead, as they stand \u{2014} whichever branch that is. One is found by the address of its remote, in the folder or up to two below it.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

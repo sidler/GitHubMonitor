@@ -390,6 +390,18 @@ public enum RepositoryClones {
         return try await clone.answer(in: tree, ["status", "--porcelain"]) == ""
     }
 
+    /// Whether nothing the repository ignores was put in the tree. Moving
+    /// it leaves such a file alone, but removing it would take somebody's
+    /// `.env` along without git calling that a change.
+    private static func holdsNothingIgnored(_ tree: URL, in clone: Git) async throws -> Bool {
+        guard let status = try await clone.answer(
+            in: tree, ["status", "--porcelain", "--ignored"]
+        ) else { return false }
+        return status.split(separator: "\n").allSatisfy { line in
+            line.hasSuffix(".idea/") || line.hasSuffix(".DS_Store")
+        }
+    }
+
     /// An editor's own folder is not somebody's work, and would otherwise
     /// make every tree it was opened in look like some.
     private static func ignoreWhatEditorsLeave(in store: URL) {
@@ -432,7 +444,9 @@ public enum RepositoryClones {
         )
         let tree = editorTree(for: repository, number: number, under: root)
         return try await gate.through(repository) {
-            guard try await isUntouched(tree, number: number, in: clone) else { return false }
+            guard try await isUntouched(tree, number: number, in: clone),
+                try await holdsNothingIgnored(tree, in: clone)
+            else { return false }
             // Without `--force`, so git looks once more for itself.
             guard try await clone.run(["worktree", "remove", tree.path]).status == 0 else { return false }
             _ = try await clone.run(["update-ref", "-d", mark(number)])

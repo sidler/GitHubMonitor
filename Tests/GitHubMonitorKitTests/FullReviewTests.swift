@@ -200,6 +200,22 @@ struct RepositoryClonesTests {
         if how != "branch" { #expect(try String(contentsOf: file, encoding: .utf8) == "mine") }
     }
 
+    @Test("The editor's copy is kept for a file the repository ignores, and still follows a push")
+    func editorTreeWithIgnoredFile() async throws {
+        let fixture = try await Fixture()
+        defer { fixture.clean() }
+        let ignoring = try await fixture.commit(".gitignore", ".env\n")
+        try await fixture.run("update-ref", "refs/pull/7/head", ignoring)
+        let tree = try await fixture.edit(commit: ignoring).folder
+        let file = tree.appendingPathComponent(".env")
+        try "mine".write(to: file, atomically: true, encoding: .utf8)
+
+        let second = try await fixture.push("<?php echo 2;\n")
+        #expect(try await fixture.edit(commit: second).keptAt == nil)
+        #expect(!(try await RepositoryClones.releaseEditorTree(for: "octo/app", number: 7, under: fixture.root)))
+        #expect(try String(contentsOf: file, encoding: .utf8) == "mine")
+    }
+
     @Test("A copy whose clone was deleted is not taken for one of the app's")
     func strangeEditorTree() async throws {
         let fixture = try await Fixture()

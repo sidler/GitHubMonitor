@@ -8,7 +8,7 @@ import Testing
 ///
 /// What each part shows is tested where it is worked out. This is for the
 /// parts together: that a review with everything in it can be drawn.
-@Suite("A review with everything in it")
+@Suite("A review with everything in it", .serialized)
 @MainActor
 struct DiffOverlayTests {
     private static let repository = "octo/server"
