@@ -256,6 +256,11 @@ public final class Settings {
         didSet { store.set(showsDiffLineNumbers, forKey: Key.showsDiffLineNumbers) }
     }
 
+    /// Whether a diff says beside each line who wrote it.
+    public var showsBlame: Bool {
+        didSet { store.set(showsBlame, forKey: Key.showsBlame) }
+    }
+
     /// Whether a diff leaves out lines whose only change is their
     /// indentation. Off to begin with: it hides something.
     public var hidesWhitespaceChanges: Bool {
@@ -510,6 +515,7 @@ public final class Settings {
         // Absent means on rather than off: a fresh install should show
         // them, and `as? Bool` on a missing key is nil, not false.
         showsDiffLineNumbers = store.object(forKey: Key.showsDiffLineNumbers) as? Bool ?? true
+        showsBlame = store.object(forKey: Key.showsBlame) as? Bool ?? false
         hidesWhitespaceChanges = store.object(forKey: Key.hidesWhitespaceChanges) as? Bool ?? false
         editor = store.string(forKey: Key.editor).flatMap(ExternalEditor.init(rawValue:)) ?? .system
         checkoutsRoot = store.string(forKey: Key.checkoutsRoot) ?? ""
@@ -656,6 +662,7 @@ public final class Settings {
         static let overdueDays = "overdueDays"
         static let diffFontSize = "diffFontSize"
         static let showsDiffLineNumbers = "showsDiffLineNumbers"
+        static let showsBlame = "showsBlame"
         static let hidesWhitespaceChanges = "hidesWhitespaceChanges"
         static let editor = "editor"
         static let checkoutsRoot = "checkoutsRoot"

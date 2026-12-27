@@ -227,7 +227,7 @@ enum AppMenu {
         case .forward: "]"
         case .quickOpen: "o"
         case .definition: "j"
-        case .lastChange: "b"
+        case .lastChange, .blame: "b"
         case .openInEditor: "e"
         }
     }
@@ -238,6 +238,7 @@ enum AppMenu {
         case .nextChange, .previousChange: [.option]
         case .back, .forward: [.command]
         case .quickOpen: [.command, .shift]
+        case .blame: [.command, .option]
         default: [.control, .command]
         }
     }

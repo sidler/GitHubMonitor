@@ -13,6 +13,7 @@ public enum DiffJump: String, CaseIterable, Sendable {
     case quickOpen
     case definition
     case lastChange
+    case blame
     case openInEditor
 
     public var label: String {
@@ -28,6 +29,7 @@ public enum DiffJump: String, CaseIterable, Sendable {
         case .quickOpen: "Open File Quickly\u{2026}"
         case .definition: "Definition and Usages"
         case .lastChange: "Who Last Changed This Line"
+        case .blame: "Show or Hide Who Wrote Each Line"
         case .openInEditor: "Open in Editor"
         }
     }

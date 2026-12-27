@@ -31,11 +31,19 @@ public struct FileAtCommit: Hashable, Sendable {
 
 public enum LineOriginsState: Equatable, Sendable {
     case loading
+    /// In the order of their lines.
     case loaded([LineOrigin])
     case failed(String)
 
     public func origin(of line: Int) -> LineOrigin? {
-        if case .loaded(let origins) = self { origins.first { $0.lines.contains(line) } } else { nil }
+        guard case .loaded(let origins) = self else { return nil }
+        // By halves: the column beside a diff asks for every line drawn.
+        var low = 0, high = origins.count
+        while low < high {
+            let middle = (low + high) / 2
+            if origins[middle].lines.upperBound < line { low = middle + 1 } else { high = middle }
+        }
+        return low < origins.count && origins[low].lines.contains(line) ? origins[low] : nil
     }
 }
 
@@ -94,5 +102,6 @@ public enum BlameQuery {
                 }
             )
         }
+        .sorted { $0.lines.lowerBound < $1.lines.lowerBound }
     }
 }

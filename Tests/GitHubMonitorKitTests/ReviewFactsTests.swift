@@ -148,6 +148,21 @@ struct ReviewFactsQueryTests {
         #expect(throws: GitHubError.self) { try BlameQuery.origins(from: [:]) }
     }
 
+    @Test("A line is found among many ranges, and none where there is a hole")
+    func manyOrigins() throws {
+        let ranges: [[String: Any]] = [9...9, 1...3, 4...7].map { lines in
+            [
+                "startingLine": lines.lowerBound, "endingLine": lines.upperBound,
+                "commit": ["abbreviatedOid": "c\(lines.lowerBound)"],
+            ]
+        }
+        let state = LineOriginsState.loaded(try BlameQuery.origins(
+            from: ["repository": ["object": ["blame": ["ranges": ranges]]]]
+        ))
+        #expect((0...10).map { state.origin(of: $0)?.abbreviated }
+            == [nil, "c1", "c1", "c1", "c4", "c4", "c4", "c4", nil, "c9", nil])
+    }
+
     @Test("The two pictures of a file, by what happened to it")
     func pictures() {
         func file(_ change: ChangedFile.Change, previous: String? = nil) -> ChangedFile {

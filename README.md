@@ -147,7 +147,8 @@ started. ⇧⌘O opens a file by a few letters of its name.
 **What is behind a line.** ⌘-click a name, or press ⌃⌘J, for where it is
 declared and used in every file of the commit. It goes by the look of a line
 rather than by a compiler, so two methods of one name are two answers. ⌃⌘B says
-who last changed the line under the pointer and with which pull request, and
+who last changed the line under the pointer and with which pull request, ⌥⌘B
+says so beside every line, and
 ⌃⌘E opens it in your editor, in a copy of the pull request the app keeps at
 its commit until it is closed. A copy you have changed something in is neither
 moved nor removed. Under *Settings → General* you choose the editor and, if you

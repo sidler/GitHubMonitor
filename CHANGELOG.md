@@ -57,6 +57,9 @@ What changed in each released version. The app shows this file itself, under
 - **Progress in lines** — the diff says how much of it you have read, and so
   does each folder, which can be ticked as a whole.
 - **Pictures compared** — before and after, side by side.
+- **Who wrote each line** — a column beside the code with author and age, from
+  the bar over the diff or with ⌥⌘B. A click shows the commit and its pull
+  request.
 - **Who last changed this line** — ⌃⌘B names the commit, its author and the
   pull request it came with.
 - **Your files in the tree** — a mark on those CODEOWNERS gives to you or to

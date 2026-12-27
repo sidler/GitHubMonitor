@@ -204,6 +204,8 @@ struct DiffTools {
     var visit: (DiffLanding) -> Void = { _ in }
     var askLastChange: ((DiffLanding) -> Void)?
     var openInEditor: ((DiffLanding) -> Void)?
+    /// Who wrote the lines of a file, where that is to be shown.
+    var blame: (_ path: String, _ isWholeFile: Bool) -> FileBlame? = { _, _ in nil }
 
     func annotations(in path: String, at line: Int?) -> [CheckAnnotation] {
         line.flatMap { annotations[path]?[$0] } ?? []

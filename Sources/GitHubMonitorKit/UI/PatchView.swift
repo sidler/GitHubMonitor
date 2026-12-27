@@ -257,6 +257,9 @@ struct DiffOverlay: View {
         case .lastChange:
             guard let here, here.line != nil else { return NSSound.beep() }
             askLastChange(of: here)
+        case .blame:
+            guard let around else { return NSSound.beep() }
+            around.toggleBlame()
         case .openInEditor:
             // Just opened, with nothing pointed at yet: the first file.
             let first = files.first { !$0.isConversation && !isFolded($0) }.map {
@@ -444,7 +447,34 @@ struct DiffOverlay: View {
             moved: moves.lines,
             visit: { landing in trail.go(to: landing, from: here) },
             askLastChange: around.map { _ in { askLastChange(of: $0) } },
-            openInEditor: around.map { _ in { edit($0) } }
+            openInEditor: around.map { _ in { edit($0) } },
+            blame: { blame(of: $0, isWholeFile: $1) }
+        )
+    }
+
+    /// Who wrote the lines of a file, where the reader wants that shown.
+    private func blame(of path: String, isWholeFile: Bool) -> FileBlame? {
+        guard let around, around.showsBlame else { return nil }
+        var new: FileAtCommit?, old: FileAtCommit?
+        if isWholeFile {
+            new = checkout.map { FileAtCommit(commit: $0.commit, path: path) }
+        } else if let file = files.first(where: { $0.path == path }) {
+            if file.change != .removed {
+                new = around.head.map { FileAtCommit(commit: $0, path: path) }
+            }
+            if file.change != .added {
+                old = around.base.map { FileAtCommit(commit: $0, path: file.previousPath ?? path) }
+            }
+        }
+        return FileBlame(
+            new: new, old: old,
+            origins: { around.origins(of: $0) }, load: { around.loadOrigins(of: $0) },
+            show: { file, line in
+                panel.content = .origin(.init(
+                    asked: DiffLanding(path: path, line: line, isWholeFile: isWholeFile),
+                    file: file, line: line.number
+                ))
+            }
         )
     }
 
@@ -1341,10 +1371,11 @@ struct DiffOverlay: View {
                             fontSize: fontSize,
                             showsLineNumbers: showsLineNumbers,
                             path: path,
-                            column: proxy.size.width,
+                            column: proxy.size.width - FileBlame.margin(blame(of: path, isWholeFile: true)),
                             isWholeFile: true,
                             boxes: boxes
                         )
+                        .blameMargin(blame(of: path, isWholeFile: true), patch: patch)
                         .padding(.vertical, 6)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
@@ -1580,6 +1611,8 @@ struct DiffOverlay: View {
                 // was added has no old version, so the left column would be
                 // half a window of nothing and every line of the new file
                 // would be squeezed into the other half to face it.
+                let blame = blame(of: file.path, isWholeFile: false)
+                let width = width - FileBlame.margin(blame)
                 switch layout {
                 case .sideBySide where !DiffSideBySide.isOneSided(patch):
                     SideBySidePatch(
@@ -1605,6 +1638,7 @@ struct DiffOverlay: View {
                         showsWholeFile: whole.holds(file.path),
                         boxes: boxes
                     )
+                    .blameMargin(blame, patch: patch)
                     .padding(.vertical, 6)
                 case .unified, .sideBySide:
                     PatchLines(
@@ -1630,6 +1664,7 @@ struct DiffOverlay: View {
                         showsWholeFile: whole.holds(file.path),
                         boxes: boxes
                     )
+                    .blameMargin(blame, patch: patch)
                     .padding(.vertical, 6)
                 }
             } else {
@@ -1890,6 +1925,8 @@ struct PatchLines: View {
             // and asking it inside the loop rebuilt the whole map for
             // every line of the file.
             let hanging = anchors
+            let blame = tools?.blame(path, isWholeFile)
+            let all = blame == nil ? [] : lines
             ForEach(isWholeFile ? lines.filter { !DiffPatchLine.isHunkHeader($0.text) } : lines) { line in
                 if let gap = gaps[line.id] {
                     expanded(gap, digits: digits)
@@ -1902,6 +1939,11 @@ struct PatchLines: View {
                     .frame(width: column, alignment: .leading)
                 }
                 row(line, digits: digits, carrying: hanging[line.id])
+                    .blamed(
+                        blame, DiffSearch.line(line.number),
+                        above: all.indices.contains(line.id - 1)
+                            ? DiffSearch.line(all[line.id - 1].number) : nil
+                    )
                 if let said = tools?.annotations(in: path, at: line.number.new), !said.isEmpty {
                     AnnotationRows(annotations: said).frame(width: column, alignment: .leading)
                 }
@@ -1964,6 +2006,11 @@ struct PatchLines: View {
                     new: line.number
                 ),
                 digits: digits
+            )
+            .blamed(
+                tools?.blame(path, isWholeFile), DiffSpot(side: .new, number: line.number),
+                above: shown.contains { $0.contains(line.number - 1) }
+                    ? DiffSpot(side: .new, number: line.number - 1) : nil
             )
         }
         if !expansion.remainderIsAbove(gap) { expander(gap) }

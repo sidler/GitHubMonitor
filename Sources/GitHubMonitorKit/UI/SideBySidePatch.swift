@@ -59,6 +59,8 @@ struct SideBySidePatch: View {
         // Lazy, for the same reason the single column is: a long file
         // built every row on every pass, and most of them were nowhere
         // near the screen.
+        let rows = rows
+        let blame = tools?.blame(path, false)
         LazyVStack(alignment: .leading, spacing: 0) {
             ForEach(rows) { row in
                 switch row.kind {
@@ -105,6 +107,11 @@ struct SideBySidePatch: View {
                                 .padding(.leading, ReviewThreadView.inset)
                         }
                     }
+
+                    .blamed(
+                        blame, Self.blamedLine(row),
+                        above: rows.indices.contains(row.id - 1) ? Self.blamedLine(rows[row.id - 1]) : nil
+                    )
 
                     if case .pair(_, let right) = row.kind,
                         let said = tools?.annotations(in: path, at: right?.number), !said.isEmpty
@@ -162,6 +169,16 @@ struct SideBySidePatch: View {
                 )
             }
         }
+    }
+
+    /// The line of a row whose author is named: the one taken out, where
+    /// there is one. Who wrote the line that replaces it is no question.
+    private static func blamedLine(_ row: Row) -> DiffSpot? {
+        guard case .pair(let left, let right) = row.kind else { return nil }
+        if let left, left.text.hasPrefix("-"), let number = left.number {
+            return DiffSpot(side: .old, number: number)
+        }
+        return right?.number.map { DiffSpot(side: .new, number: $0) }
     }
 
     /// Where the lines of a row came from or went to, where a block of
@@ -549,6 +566,11 @@ struct SideBySidePatch: View {
                 contextCell(line.source, number: line.number, line: line.number, width: width)
             }
             .fixedSize(horizontal: false, vertical: true)
+            .blamed(
+                tools?.blame(path, false), DiffSpot(side: .new, number: line.number),
+                above: shown.contains { $0.contains(line.number - 1) }
+                    ? DiffSpot(side: .new, number: line.number - 1) : nil
+            )
         }
         if !expansion.remainderIsAbove(gap) { expander(gap, width: width) }
     }

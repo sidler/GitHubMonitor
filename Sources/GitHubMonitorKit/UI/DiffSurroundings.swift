@@ -83,6 +83,9 @@ struct DiffSurroundings {
     func picture(_ source: DiffImageSource) -> DiffImageState? { state.diffImages[source] }
     func loadPicture(_ source: DiffImageSource) { controller.loadPicture(source) }
 
+    var showsBlame: Bool { state.settings.showsBlame }
+    func toggleBlame() { state.settings.showsBlame.toggle() }
+
     var hidesWhitespace: Bool { state.settings.hidesWhitespaceChanges }
     func toggleWhitespace() { state.settings.hidesWhitespaceChanges.toggle() }
 
@@ -118,6 +121,13 @@ struct DiffReadingBar: View {
             Button { jump(.quickOpen) } label: { Image(systemName: "doc.text.magnifyingglass") }
                 .help("Open a file by its name (\u{21E7}\u{2318}O)")
                 .accessibilityLabel("Open file quickly")
+            Button { jump(.blame) } label: {
+                Image(systemName: "person.text.rectangle")
+                    .foregroundStyle(around.showsBlame ? Ink.blue : Ink.secondary)
+            }
+            .help("Who wrote each line, and when (\u{2325}\u{2318}B)")
+            .accessibilityLabel("Show who wrote each line")
+            .accessibilityValue(around.showsBlame ? "On" : "Off")
             Button { around.toggleWhitespace() } label: {
                 Image(systemName: "increase.indent")
                     .foregroundStyle(around.hidesWhitespace ? Ink.blue : Ink.secondary)

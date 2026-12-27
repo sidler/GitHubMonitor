@@ -130,13 +130,40 @@ struct DiffOverlayTests {
         #expect(picture.pixelsWide > 0)
     }
 
+    @Test("With who wrote each line beside it", arguments: DiffLayout.allCases)
+    func blame(layout: DiffLayout) async throws {
+        let (state, controller, item, opened) = try state()
+        let shown = state.settings.showsBlame
+        defer { state.settings.showsBlame = shown }
+        state.settings.showsBlame = false
+        let before = try await draw(overlay(state, controller, item, opened, layout: layout))
+
+        func origin(_ lines: ClosedRange<Int>, _ author: String, days: Double) -> LineOrigin {
+            LineOrigin(
+                lines: lines, abbreviated: author, headline: "Bill it", author: author, avatarURL: nil,
+                date: .now.addingTimeInterval(-days * 86_400), url: nil, pullRequest: nil
+            )
+        }
+        for file in files {
+            state.lineOrigins[FileAtCommit(commit: "head", path: file.path)] = .loaded([
+                origin(1...1, "mira", days: 900), origin(2...6, "jo", days: 2), origin(7...20, "mira", days: 900),
+            ])
+            state.lineOrigins[FileAtCommit(commit: "base", path: file.path)] = .loaded([
+                origin(1...20, "a-rather-long-name", days: 400),
+            ])
+        }
+        state.settings.showsBlame = true
+        let after = try await draw(overlay(state, controller, item, opened, layout: layout))
+        #expect(after.tiffRepresentation != before.tiffRepresentation)
+    }
+
     @MainActor
     private final class Asked {
         var paths: [String] = []
     }
 
     @Test("With the keys that open something over it or under it", arguments: [
-        DiffJump.quickOpen, .openInEditor, .nextChange,
+        DiffJump.quickOpen, .openInEditor, .nextChange, .blame,
     ])
     func jumps(jump: DiffJump) async throws {
         let (state, controller, item, opened) = try state()
