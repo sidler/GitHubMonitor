@@ -3,11 +3,8 @@
 What changed in each released version. The app shows this file itself, under
 *GitHub Monitor → What's New*.
 
-## Unreleased
+## 2.20.0
 
-- **A push no longer blocks your review** — unsent remarks move to the new
-  commit with their lines; those that lost theirs are listed, to keep as a
-  note or delete.
 - **Discard a review** — everything written and not sent goes with one press
   on the conversation page.
 - **Only what is new since your review** — a pull request pushed to after you
@@ -37,13 +34,11 @@ What changed in each released version. The app shows this file itself, under
   on.
 - **From change to change, and back** — ⌥↓ and ⌥↑ step through the changes of a
   diff, ⌘[ and ⌘] go back to where a jump started and forward again.
-- **Definition and usages** — ⌘-click a name in a diff, where the pointer
-  turns into a hand, or press ⌃⌘J, and see where
-  it is declared and used in the whole repository.
+- **Definition and usages** — ⌘-click a name in a diff, or press ⌃⌘J, to see
+  where it is declared and used in the whole repository.
 - **Open a file quickly** — ⇧⌘O finds one by a few letters of its name.
-- **Open in your editor** — ⌃⌘E opens the line under the pointer, in a copy of the
-  pull request at its commit or in your own checkout. Both are under
-  Settings → General.
+- **Open in your editor** — ⌃⌘E opens the line under the pointer, in a copy of
+  the pull request or in your own checkout.
 - **Commit by commit** — read one commit or several in a row instead of the
   whole pull request, from the bar over the diff or the list of commits.
 - **Hide indentation changes** — lines that only moved sideways are shown as
@@ -58,8 +53,7 @@ What changed in each released version. The app shows this file itself, under
   does each folder, which can be ticked as a whole.
 - **Pictures compared** — before and after, side by side.
 - **Who wrote each line** — a column beside the code with author and age, from
-  the bar over the diff or with ⌥⌘B. A click shows the commit and its pull
-  request.
+  the bar over the diff or with ⌥⌘B.
 - **Who last changed this line** — ⌃⌘B names the commit, its author and the
   pull request it came with.
 - **Your files in the tree** — a mark on those CODEOWNERS gives to you or to
@@ -67,8 +61,6 @@ What changed in each released version. The app shows this file itself, under
 - **How large a pull request is** — in every row, and as an order for a list.
 - **Reactions** — see them under a comment, leave one and take it back.
 - **Done and unsubscribe** — for a mention, as in GitHub's own inbox.
-- **Remarks on a whole file** — shown at the top of that file, and answered
-  there.
 
 ## 2.19.2
 
