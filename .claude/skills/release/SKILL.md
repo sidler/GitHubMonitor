@@ -12,7 +12,7 @@ finished only when all six do:
 |---|---|
 | `Resources/Info.plist` | `CFBundleShortVersionString` |
 | `CHANGELOG.md` | a `## <version>` section, newest first |
-| `index.html` | the version in the hero's eyebrow |
+| `index.html` | the version under the hero's buttons |
 | the git tag | `v<version>` |
 | the GitHub release | `GitHub Monitor <version>`, with the zip attached |
 | the cask | `version` and `sha256` in `sidler/homebrew-tap` |
@@ -79,18 +79,23 @@ at build time with `git rev-list --count HEAD`, so it rises on its own and
 a hand-edited value is thrown away. It does mean **the build must be made
 after the version commit**, or the number belongs to the previous state.
 
-The project page names the version too, in the hero's eyebrow at the top
-of `index.html`:
+The project page names the version too, in the small print under the
+hero's buttons near the top of `index.html`:
 
 ```html
-<span class="eyebrow"><span class="dot-live"></span> <b>v2.8</b> · native macOS · MIT licensed</span>
+<p class="fine">Version 2.20, for macOS 26 or later. Free, MIT licensed.</p>
 ```
 
-It is written short — `v2.8`, not `v2.8.0` — so a patch release often
+It is written short — `2.20`, not `2.20.0` — so a patch release often
 leaves it as it stands. Read it and decide; do not assume either way. The
 page is served by GitHub Pages from the default branch's root, so the new
 number is live as soon as the version commit is pushed and there is
 nothing further to deploy.
+
+The section below it, `id="new"`, says what that release changes about a
+review, and the link to it and its heading name the version as well. It
+belongs to 2.20: rewrite it when a release has as much to say, and
+otherwise leave it, version and all.
 
 ### 2. Move the changelog
 
