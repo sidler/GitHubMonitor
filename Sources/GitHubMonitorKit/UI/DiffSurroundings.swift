@@ -10,8 +10,12 @@ struct DiffSurroundings {
     let controller: RefreshController
     let item: PullRequestItem
     let opened: OpenedDiff
-    /// Opens a line in the person's editor. Answers with why it could not.
-    let openInEditor: (_ path: String, _ line: Int) -> String?
+    /// Opens a line in the person's editor. Answers with why it could not,
+    /// or what there is to know about the file it opened.
+    let openInEditor: (
+        _ path: String, _ line: Int,
+        _ progress: @escaping @Sendable (RepositoryClones.Stage) async -> Void
+    ) async -> String?
 
     private var id: String { opened.pullRequestID }
     private var commit: String? { opened.commit ?? item.headCommit }

@@ -268,7 +268,7 @@ public final class Settings {
     }
 
     /// The folder this person keeps their own checkouts in, for the editor
-    /// to find a file in. Not the app's clones, which nobody edits.
+    /// to look in first. Empty for the app's own copy of the pull request.
     public var checkoutsRoot: String {
         didSet { store.set(checkoutsRoot, forKey: Key.checkoutsRoot) }
     }

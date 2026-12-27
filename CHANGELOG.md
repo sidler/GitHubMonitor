@@ -40,8 +40,9 @@ What changed in each released version. The app shows this file itself, under
 - **Definition and usages** — ⌘-click a name in a diff, or ⌃⌘J, and see where
   it is declared and used in the whole repository.
 - **Open a file quickly** — ⇧⌘O finds one by a few letters of its name.
-- **Open in your editor** — ⌃⌘E opens the line under the pointer in your own
-  checkout. Editor and folder are under Settings → General.
+- **Open in your editor** — ⌃⌘E opens the line under the pointer, in a copy of the
+  pull request at its commit or in your own checkout. Both are under
+  Settings → General.
 - **Commit by commit** — read one commit or several in a row instead of the
   whole pull request, from the bar over the diff or the list of commits.
 - **Hide indentation changes** — lines that only moved sideways are shown as

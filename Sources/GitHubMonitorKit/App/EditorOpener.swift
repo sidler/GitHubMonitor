@@ -1,14 +1,12 @@
 import AppKit
 import UniformTypeIdentifiers
 
-/// Opens a line of the person's own checkout in their editor.
+/// Opens a line of a file in the person's editor.
 @MainActor
 enum EditorOpener {
     /// Answers with why it could not be opened, or nil.
-    static func open(_ path: String, line: Int, of repository: String, settings: Settings) -> String? {
+    static func open(_ file: URL, line: Int, with editor: ExternalEditor) -> String? {
         do {
-            let file = try LocalCheckouts.file(path, of: repository, under: settings.checkoutsRoot)
-            let editor = settings.editor
             if editor == .xcode {
                 let command = Process()
                 command.executableURL = URL(fileURLWithPath: "/usr/bin/xed")

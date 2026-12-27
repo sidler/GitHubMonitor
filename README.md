@@ -148,8 +148,10 @@ started. ⇧⌘O opens a file by a few letters of its name.
 declared and used in every file of the commit. It goes by the look of a line
 rather than by a compiler, so two methods of one name are two answers. ⌃⌘B says
 who last changed the line under the pointer and with which pull request, and
-⌃⌘E opens it in your own checkout: the editor, and the folder your checkouts
-are in, are under *Settings → General*.
+⌃⌘E opens it in your editor, in a copy of the pull request the app keeps at
+its commit until it is closed. A copy you have changed something in is neither
+moved nor removed. Under *Settings → General* you choose the editor and, if you
+would rather land in your own checkouts, the folder they are in.
 
 **Less in the way.** The bar over the diff narrows it to one commit or to
 several, and hides changes that are only indentation, except in languages where

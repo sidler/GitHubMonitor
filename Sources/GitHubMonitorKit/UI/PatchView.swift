@@ -418,7 +418,19 @@ struct DiffOverlay: View {
         case let spot? where spot.side == .new: spot.number
         case let spot?: patch.flatMap { DiffLineNumbers.new(forOld: spot.number, in: $0) } ?? 1
         }
-        if let why = around.openInEditor(landing.path, line) { panel.content = .note(why) }
+        guard !panel.isOpening else { return NSSound.beep() }
+        Task { [panel] in
+            panel.isOpening = true
+            let said = await around.openInEditor(landing.path, line) { stage in
+                await panel.wait("\(stage.words)\u{2026}")
+            }
+            panel.isOpening = false
+            if let said {
+                panel.content = .note(said)
+            } else if panel.isWaiting {
+                panel.content = nil
+            }
+        }
     }
 
     private var tools: DiffTools {

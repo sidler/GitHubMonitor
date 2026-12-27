@@ -9,7 +9,7 @@ public final class RefreshController {
     private(set) var service: GitHubService?
     /// The account's token, for the one thing that is not a request
     /// through the service: git, cloning and fetching for a full review.
-    private var token: String?
+    var token: String?
     /// The full reviews running, so Cancel can end them.
     private var fullReviewTasks: [String: Task<Void, Never>] = [:]
     private var timer: Task<Void, Never>?
@@ -842,6 +842,7 @@ public final class RefreshController {
             guard !Task.isCancelled else { return }
             forgetWhatMovedOn()
             rereadAnnotations()
+            tidyEditorTrees()
             state.listUnread = fetched.unread
             state.listFailures = fetched.failures
             // These rows are GitHub's own account, so whatever it says
@@ -2396,6 +2397,9 @@ public final class RefreshController {
             self?.fullReviewTasks[id] = nil
         }
     }
+
+    /// When the editor's trees were last looked through.
+    var editorTreesTidied: Date?
 
     /// Where the app's clones live, for a reader of one.
     public var cloneRoot: URL { RepositoryClones.root(from: state.settings.fullReviewRoot) }

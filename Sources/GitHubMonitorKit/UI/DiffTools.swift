@@ -339,6 +339,7 @@ final class DiffPanel: ObservableObject {
         case symbol(Symbol)
         case origin(Origin)
         case note(String)
+        case waiting(String)
     }
 
     struct Symbol {
@@ -363,6 +364,24 @@ final class DiffPanel: ObservableObject {
     }
 
     @Published var content: Content?
+
+    /// While a file is on its way to the editor, so one press is one file.
+    var isOpening = false {
+        didSet { hasWaited = false }
+    }
+    private var hasWaited = false
+
+    var isWaiting: Bool {
+        if case .waiting = content { true } else { false }
+    }
+
+    /// Says what is being waited for, but not over something asked for
+    /// since, nor after it was closed.
+    func wait(_ words: String) {
+        guard !hasWaited || isWaiting else { return }
+        hasWaited = true
+        content = .waiting(words)
+    }
 }
 
 /// The panel itself.
@@ -398,6 +417,11 @@ struct DiffPanelView: View {
         switch content {
         case .note(let text):
             Text(text).foregroundStyle(Ink.orange).textSelection(.enabled)
+        case .waiting(let text):
+            HStack(spacing: 6) {
+                ProgressView().controlSize(.small)
+                Text(text).foregroundStyle(.secondary)
+            }
         case .origin(let origin):
             LineOriginView(asked: origin, state: origin.file.flatMap(self.origin))
         case .symbol(let symbol):

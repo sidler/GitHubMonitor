@@ -44,40 +44,27 @@ public enum ExternalEditor: String, CaseIterable, Sendable {
 
 /// Finding somebody's own checkout of a repository.
 public enum LocalCheckouts {
-    public enum Failure: LocalizedError, Equatable {
-        case noFolder
-        case notFound(repository: String, root: String)
-        case noFile(String)
-
-        public var errorDescription: String? {
-            switch self {
-            case .noFolder:
-                "Say where your checkouts are first: Settings \u{2192} General \u{2192} Editor."
-            case .notFound(let repository, let root):
-                "There is no checkout of \(repository) in \(root)."
-            case .noFile(let path):
-                "\(path) is not in your checkout. It may be on another branch."
-            }
-        }
-    }
-
     /// How deep below the folder a checkout may be: `~/code/owner/name`.
     static let depth = 2
 
-    /// The file of a repository in the checkouts under `root`.
-    public static func file(_ path: String, of repository: String, under root: String) throws -> URL {
+    /// The file of a repository in the checkouts under `root`. Nil where
+    /// no folder is set, or it holds no such checkout or file.
+    public static func file(_ path: String, of repository: String, under root: String) -> URL? {
         let typed = root.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !typed.isEmpty else { throw Failure.noFolder }
+        guard !typed.isEmpty else { return nil }
         let folder = URL(fileURLWithPath: NSString(string: typed).expandingTildeInPath)
-        guard let checkout = find(repository, under: folder) else {
-            throw Failure.notFound(repository: repository, root: typed)
-        }
+        return find(repository, under: folder).flatMap { file(path, in: $0) }
+    }
+
+    /// The file in a checkout. The path comes from the pull request, and so
+    /// may the link it leads through: it is a file in there or none.
+    public static func file(_ path: String, in checkout: URL) -> URL? {
         let file = checkout.appendingPathComponent(path).standardizedFileURL
-        // The path comes from the pull request. It opens a file in the
-        // checkout or none.
+        let inside = checkout.resolvingSymlinksInPath().path + "/"
         guard file.path.hasPrefix(checkout.standardizedFileURL.path + "/"),
+            file.resolvingSymlinksInPath().path.hasPrefix(inside),
             FileManager.default.fileExists(atPath: file.path)
-        else { throw Failure.noFile(path) }
+        else { return nil }
         return file
     }
 

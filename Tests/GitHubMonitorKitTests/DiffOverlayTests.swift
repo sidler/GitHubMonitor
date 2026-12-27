@@ -110,7 +110,7 @@ struct DiffOverlayTests {
         layout: DiffLayout, editor: String? = nil
     ) -> DiffOverlay {
         let around = DiffSurroundings(
-            state: state, controller: controller, item: item, opened: opened, openInEditor: { _, _ in editor }
+            state: state, controller: controller, item: item, opened: opened, openInEditor: { _, _, _ in editor }
         )
         return DiffOverlay(
             files: around.changes?.files ?? opened.files, pullRequest: opened.url, pullRequestID: "P1",
@@ -167,7 +167,7 @@ struct DiffOverlayTests {
         state.readingCommits["P1"] = range
         state.commitChanges[try #require(range.span(in: Self.repository))] = .files([files[1]])
         let around = DiffSurroundings(
-            state: state, controller: controller, item: item, opened: opened, openInEditor: { _, _ in nil }
+            state: state, controller: controller, item: item, opened: opened, openInEditor: { _, _, _ in nil }
         )
         #expect(around.isPast)
         #expect(around.base == "one")

@@ -189,17 +189,16 @@ struct ExternalEditorTests {
         try "x".write(to: checkout.appendingPathComponent("a.php"), atomically: true, encoding: .utf8)
         try "x".write(to: root.appendingPathComponent("secret"), atomically: true, encoding: .utf8)
 
-        let file = try LocalCheckouts.file("a.php", of: "octo/server", under: root.path)
-        #expect(file.lastPathComponent == "a.php")
-        #expect(throws: LocalCheckouts.Failure.noFile("../../secret")) {
-            try LocalCheckouts.file("../../secret", of: "octo/server", under: root.path)
-        }
-        #expect(throws: LocalCheckouts.Failure.noFolder) {
-            try LocalCheckouts.file("a.php", of: "octo/server", under: " ")
-        }
-        #expect(throws: LocalCheckouts.Failure.notFound(repository: "octo/web", root: root.path)) {
-            try LocalCheckouts.file("a.php", of: "octo/web", under: root.path)
-        }
+        try FileManager.default.createSymbolicLink(
+            at: checkout.appendingPathComponent("link"), withDestinationURL: root.appendingPathComponent("secret")
+        )
+
+        let file = LocalCheckouts.file("a.php", of: "octo/server", under: root.path)
+        #expect(file?.lastPathComponent == "a.php")
+        #expect(LocalCheckouts.file("../../secret", of: "octo/server", under: root.path) == nil)
+        #expect(LocalCheckouts.file("link", of: "octo/server", under: root.path) == nil)
+        #expect(LocalCheckouts.file("a.php", of: "octo/server", under: " ") == nil)
+        #expect(LocalCheckouts.file("a.php", of: "octo/web", under: root.path) == nil)
     }
 }
 

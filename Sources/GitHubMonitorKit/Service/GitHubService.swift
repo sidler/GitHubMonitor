@@ -121,6 +121,17 @@ public struct GitHubService: Sendable {
         return VisitQuery.item(from: payload)
     }
 
+    /// Whether a pull request is still open.
+    public func isOpen(_ address: PullRequestAddress) async throws -> Bool {
+        let parts = try Self.parts(address.repository)
+        guard let url = URL(
+            string: "https://api.github.com/repos/\(parts.owner)/\(parts.name)/pulls/\(address.number)"
+        ) else { throw GitHubError.decoding("not a repository this app can read") }
+        let (data, _) = try await client.get(url)
+        struct Answer: Decodable { let state: String }
+        return try JSONDecoder().decode(Answer.self, from: data).state == "open"
+    }
+
     public func pullRequests(withIDs ids: [String]) async throws -> [PullRequestItem] {
         VisitQuery.items(
             from: try await client.graphQL(VisitQuery.againDocument, variables: ["ids": ids])

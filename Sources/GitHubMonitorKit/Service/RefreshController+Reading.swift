@@ -236,4 +236,64 @@ extension RefreshController {
             }
         }
     }
+
+    // MARK: - In the editor
+
+    /// The file an editor opens: from this person's own checkout where they
+    /// have named the folder and it is there, otherwise from a tree of the
+    /// app's own clone at the commit on screen. The note says when that
+    /// tree is not at that commit.
+    func fileForEditor(
+        _ path: String, of item: PullRequestItem,
+        progress: @escaping @Sendable (RepositoryClones.Stage) async -> Void
+    ) async throws -> (file: URL, note: String?) {
+        if let own = LocalCheckouts.file(path, of: item.repository, under: state.settings.checkoutsRoot) {
+            return (own, nil)
+        }
+        guard let commit = commitBeingRead(of: item) else { throw EditorFailure.noCommit }
+        let tree = try await RepositoryClones.prepareForEditor(
+            repository: item.repository, number: item.number, commit: commit,
+            under: cloneRoot, token: token, progress: progress
+        )
+        guard let file = LocalCheckouts.file(path, in: tree.folder) else {
+            throw EditorFailure.noFile(path)
+        }
+        return (file, tree.keptAt.map {
+            "Opened as you left it, at \($0.prefix(8)): you have changed files in this copy, so it was not moved to \(commit.prefix(8)). Lines may be off."
+        })
+    }
+
+    /// Takes away the editor's trees of pull requests that are no longer
+    /// open, except those somebody has worked in.
+    func tidyEditorTrees() {
+        guard let service, editorTreesTidied.map({ Date.now.timeIntervalSince($0) > 6 * 3600 }) ?? true
+        else { return }
+        editorTreesTidied = .now
+        let root = cloneRoot
+        accountTask {
+            let trees = await Task.detached { RepositoryClones.editorTrees(under: root) }.value
+            for tree in trees {
+                // Not known is not closed: offline, or a token without
+                // access, takes nothing away.
+                guard !Task.isCancelled, (try? await service.isOpen(tree)) == false else { continue }
+                _ = try? await RepositoryClones.releaseEditorTree(
+                    for: tree.repository, number: tree.number, under: root
+                )
+            }
+        }
+    }
+}
+
+enum EditorFailure: LocalizedError, Equatable {
+    case noCommit
+    case noFile(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .noCommit:
+            "GitHub has not said yet which commit this pull request is at. Refresh and try again."
+        case .noFile(let path):
+            "\(path) is not among the pull request's files at this commit. It may have been deleted."
+        }
+    }
 }

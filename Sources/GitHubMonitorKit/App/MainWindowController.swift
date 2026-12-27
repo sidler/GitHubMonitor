@@ -469,8 +469,13 @@ public final class MainWindowController: NSObject, NSWindowDelegate, NSToolbarDe
     private func surroundings(of item: PullRequestItem, in opened: OpenedDiff) -> DiffSurroundings {
         DiffSurroundings(
             state: state, controller: controller, item: item, opened: opened,
-            openInEditor: { [state] path, line in
-                EditorOpener.open(path, line: line, of: item.repository, settings: state.settings)
+            openInEditor: { [state, controller] path, line, progress in
+                do {
+                    let found = try await controller.fileForEditor(path, of: item, progress: progress)
+                    return EditorOpener.open(found.file, line: line, with: state.settings.editor) ?? found.note
+                } catch {
+                    return error.localizedDescription
+                }
             }
         )
     }

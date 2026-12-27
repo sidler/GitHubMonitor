@@ -60,6 +60,20 @@ struct RepositoryClonesTests {
             )
         }
 
+        func edit(commit: String) async throws -> RepositoryClones.EditorTree {
+            try await RepositoryClones.prepareForEditor(
+                repository: "octo/app", number: 7, commit: commit, under: root,
+                token: nil, remote: source.absoluteString
+            )
+        }
+
+        /// Pushes another commit to the pull request.
+        func push(_ content: String) async throws -> String {
+            let commit = try await commit("a.php", content)
+            try await run("update-ref", "refs/pull/7/head", commit)
+            return commit
+        }
+
         func head(of tree: URL) async throws -> String {
             let outcome = try await Shell.run(git, ["-C", tree.path, "rev-parse", "HEAD"])
             return String(decoding: outcome.output, as: UTF8.self)
@@ -124,6 +138,80 @@ struct RepositoryClonesTests {
         #expect(!FileManager.default.fileExists(atPath: tree.path))
         let store = RepositoryClones.store(for: "octo/app", under: fixture.root)
         #expect(FileManager.default.fileExists(atPath: store.appendingPathComponent("HEAD").path))
+    }
+
+    @Test("The editor's copy outlives a review, follows a push, and goes when it was not touched")
+    func editorTree() async throws {
+        let fixture = try await Fixture()
+        defer { fixture.clean() }
+
+        let first = try await fixture.edit(commit: fixture.first)
+        #expect(first.keptAt == nil)
+        let review = try await fixture.prepare(commit: fixture.first)
+        await RepositoryClones.release(review, repository: "octo/app", under: fixture.root)
+        #expect(try await fixture.head(of: first.folder) == fixture.first)
+
+        // What the editor leaves behind is not somebody's work.
+        try FileManager.default.createDirectory(
+            at: first.folder.appendingPathComponent(".idea"), withIntermediateDirectories: true
+        )
+        try "x".write(
+            to: first.folder.appendingPathComponent(".idea/a.xml"), atomically: true, encoding: .utf8
+        )
+        let second = try await fixture.push("<?php echo 2;\n")
+        let moved = try await fixture.edit(commit: second)
+        #expect(moved == .init(folder: first.folder, keptAt: nil))
+        #expect(try await fixture.head(of: moved.folder) == second)
+
+        #expect(
+            RepositoryClones.editorTrees(under: fixture.root)
+                == [PullRequestAddress(repository: "octo/app", number: 7)]
+        )
+        #expect(try await RepositoryClones.releaseEditorTree(for: "octo/app", number: 7, under: fixture.root))
+        #expect(!FileManager.default.fileExists(atPath: moved.folder.path))
+        #expect(try await fixture.edit(commit: second).keptAt == nil)
+    }
+
+    @Test("The editor's copy stays as it is once somebody has worked in it", arguments: [
+        "changed", "new", "committed", "branch",
+    ])
+    func editorTreeIsKept(how: String) async throws {
+        let fixture = try await Fixture()
+        defer { fixture.clean() }
+        let tree = try await fixture.edit(commit: fixture.first).folder
+
+        let file = tree.appendingPathComponent(how == "new" ? "b.php" : "a.php")
+        if how == "branch" {
+            _ = try await Shell.run(fixture.git, ["-C", tree.path, "checkout", "-q", "-b", "mine"])
+        } else {
+            try "mine".write(to: file, atomically: true, encoding: .utf8)
+        }
+        if how == "committed" {
+            _ = try await Shell.run(fixture.git, [
+                "-C", tree.path, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qam", "mine",
+            ])
+        }
+        let head = try await fixture.head(of: tree)
+        #expect((head == fixture.first) == (how != "committed"))
+
+        let second = try await fixture.push("<?php echo 2;\n")
+        #expect(try await fixture.edit(commit: second) == .init(folder: tree, keptAt: head))
+        #expect(!(try await RepositoryClones.releaseEditorTree(for: "octo/app", number: 7, under: fixture.root)))
+        if how != "branch" { #expect(try String(contentsOf: file, encoding: .utf8) == "mine") }
+    }
+
+    @Test("A copy whose clone was deleted is not taken for one of the app's")
+    func strangeEditorTree() async throws {
+        let fixture = try await Fixture()
+        defer { fixture.clean() }
+        let tree = try await fixture.edit(commit: fixture.first).folder
+        try FileManager.default.removeItem(
+            at: RepositoryClones.store(for: "octo/app", under: fixture.root)
+        )
+        await #expect(throws: RepositoryClones.Failure.strangeTree(tree.path)) {
+            _ = try await fixture.edit(commit: fixture.first)
+        }
+        #expect(FileManager.default.fileExists(atPath: tree.appendingPathComponent("a.php").path))
     }
 
     /// The commit the app knows may have been force-pushed away. Said so,
