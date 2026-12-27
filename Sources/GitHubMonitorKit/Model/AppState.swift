@@ -1152,6 +1152,11 @@ public final class AppState {
         )
         linkedSummaries = SampleData.linkedSummaries()
         viewedFiles["pr-482"] = SampleData.viewedFiles()
+        // What a review asks GitHub for beside its diff.
+        reviewFacts["pr-482"] = SampleData.reviewFacts()
+        checkAnnotations["pr-482"] = SampleData.checkAnnotations()
+        changesSince = SampleData.changesSinceReview()
+        lineOrigins = SampleData.lineOrigins()
         // So the rows that fetch the code around a hunk can be worked
         // without a token.
         fileContents[SampleData.migrationsBlob] = SampleData.migrationsFile()

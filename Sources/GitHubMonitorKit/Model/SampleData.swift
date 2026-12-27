@@ -47,7 +47,11 @@ public enum SampleData {
                 createdAt: ago(days: 11), updatedAt: ago(hours: 1),
                 reviewDecision: .reviewRequired, checks: .success,
                 mergeStatus: .conflicting,
-                headCommit: "22da5a177503201b9cbbe78802da6353299f74df",
+                headCommit: headOf482,
+                // Pushed to since, which is what the line over the diff is for.
+                viewerReview: ViewerReview(
+                    state: .commented, submittedAt: ago(hours: 2), commit: reviewedAt482
+                ),
                 isAutoMergeArmed: true,
                 // Long enough to be called overdue under any sane threshold.
                 reviewRequestedAt: ago(days: 9),
@@ -60,7 +64,8 @@ public enum SampleData {
                         url: url(Repository.server, 318)
                     ),
                 ],
-                linkedTotal: 2
+                linkedTotal: 2,
+                size: PullRequestSize(additions: 202, deletions: 87, files: 8)
             ),
             PullRequestItem(
                 id: "pr-77", number: 77,
@@ -70,7 +75,8 @@ public enum SampleData {
                 createdAt: ago(days: 4), updatedAt: ago(days: 3),
                 reviewDecision: .changesRequested, checks: .failure,
                 mergeStatus: .mergeable,
-                reviews: ReviewTally(accepted: 0, declined: 1, pending: 1)
+                reviews: ReviewTally(accepted: 0, declined: 1, pending: 1),
+                size: PullRequestSize(additions: 38, deletions: 4, files: 3)
             ),
             PullRequestItem(
                 id: "pr-1204", number: 1204,
@@ -81,7 +87,8 @@ public enum SampleData {
                 reviewDecision: .reviewRequired, checks: .pending,
                 mergeStatus: .mergeable,
                 reviewRequestedAt: ago(days: 4),
-                reviews: ReviewTally(accepted: 1, declined: 0, pending: 1)
+                reviews: ReviewTally(accepted: 1, declined: 0, pending: 1),
+                size: PullRequestSize(additions: 312, deletions: 298, files: 6)
             ),
             PullRequestItem(
                 id: "pr-903", number: 903,
@@ -100,7 +107,8 @@ public enum SampleData {
                         title: "Navigation is rebuilt on every request",
                         url: url(Repository.platform, 611)
                     ),
-                ]
+                ],
+                size: PullRequestSize(additions: 121, deletions: 46, files: 9)
             ),
             PullRequestItem(
                 id: "pr-905", number: 905,
@@ -111,7 +119,8 @@ public enum SampleData {
                 reviewDecision: .none, checks: .none,
                 mergeStatus: .mergeable,
                 reviewRequestedAt: ago(hours: 20),
-                reviews: ReviewTally(accepted: 0, declined: 0, pending: 3)
+                reviews: ReviewTally(accepted: 0, declined: 0, pending: 3),
+                size: PullRequestSize(additions: 12, deletions: 1840, files: 27)
             ),
             PullRequestItem(
                 id: "pr-118", number: 118,
@@ -122,7 +131,8 @@ public enum SampleData {
                 reviewDecision: .reviewRequired, checks: .success,
                 mergeStatus: .mergeable,
                 reviewRequestedAt: ago(days: 5),
-                reviews: ReviewTally(accepted: 0, declined: 0, pending: 1)
+                reviews: ReviewTally(accepted: 0, declined: 0, pending: 1),
+                size: PullRequestSize(additions: 64, deletions: 8, files: 2)
             ),
         ]
     }
@@ -148,7 +158,8 @@ public enum SampleData {
                         title: "Settings has outgrown one pane",
                         url: url(Repository.platform, 615)
                     ),
-                ]
+                ],
+                size: PullRequestSize(additions: 540, deletions: 212, files: 14)
             ),
             PullRequestItem(
                 id: "pr-912", number: 912,
@@ -158,7 +169,8 @@ public enum SampleData {
                 createdAt: ago(days: 1), updatedAt: ago(hours: 9),
                 reviewDecision: .none, checks: .pending,
                 mergeStatus: .mergeable,
-                viewerDidAuthor: true
+                viewerDidAuthor: true,
+                size: PullRequestSize(additions: 18, deletions: 73, files: 5)
             ),
         ]
     }
@@ -372,6 +384,88 @@ public enum SampleData {
         )
     }
 
+    // MARK: - What is known around the diff
+
+    static let headOf482 = "22da5a177503201b9cbbe78802da6353299f74df"
+    static let baseOf482 = "9f1c3b5d7e90a2b4c6d8e0f1a3b5c7d9e1f30527"
+    /// The commit the sample's own review was given on.
+    static let reviewedAt482 = "7b20e4d8a9c0b1d2e3f405162738495a6b7c8d9e"
+
+    static func reviewFacts() -> ReviewFacts {
+        ReviewFacts(
+            commit: headOf482, base: baseOf482,
+            generated: ["composer.lock": true],
+            owned: [
+                "src/Session/SessionHandler.php": ["@octo/sessions"],
+                "src/Session/migrations.yml": ["@octo/sessions"],
+            ]
+        )
+    }
+
+    /// What was pushed after that review: one file of the eight.
+    static func changesSinceReview() -> [ReviewSpan: SpanChanges] {
+        let span = ReviewSpan(repository: Repository.server, from: reviewedAt482, to: headOf482)
+        return [span: .files(changedFiles().filter { $0.path == "src/Filter/UserFilter.php" })]
+    }
+
+    static func checkAnnotations() -> CheckAnnotations {
+        CheckAnnotations(commit: headOf482, all: [
+            CheckAnnotation(
+                id: "a1", check: "static analysis", level: .warning,
+                path: "src/Filter/UserFilter.php", line: 13, title: nil,
+                message: "Property UserFilter::$login is never empty here. Drop the default or allow null."
+            ),
+            CheckAnnotation(
+                id: "a2", check: "static analysis", level: .warning,
+                path: "src/Filter/SessionFilter.php", line: 14, title: nil,
+                message: "Property SessionFilter::$clock is never written, only read."
+            ),
+        ])
+    }
+
+    /// Who wrote the lines of the two filters, before this pull request
+    /// and in it.
+    static func lineOrigins() -> [FileAtCommit: LineOriginsState] {
+        func origin(
+            _ lines: ClosedRange<Int>, _ commit: String, _ headline: String, _ author: String,
+            _ avatarID: Int, _ date: Date, _ pull: (Int, String)
+        ) -> LineOrigin {
+            LineOrigin(
+                lines: lines, abbreviated: commit, headline: headline, author: author,
+                avatarURL: avatar(avatarID), date: date,
+                url: URL(string: "https://github.com/\(Repository.server)/commit/\(commit)"),
+                pullRequest: .init(
+                    number: pull.0, title: pull.1, url: url(Repository.server, pull.0)
+                )
+            )
+        }
+        let race = (482, "Fix race condition in session handler")
+        let teams = (377, "Match a review asked of a team")
+        let filters = (96, "Filters for the session list")
+        func lock(_ lines: ClosedRange<Int>) -> LineOrigin {
+            origin(lines, "a3f91c2", "Take the lock before reading the session row", "mira", 1, ago(hours: 3), race)
+        }
+        func review(_ lines: ClosedRange<Int>) -> LineOrigin {
+            origin(lines, "1c8dd90", "Review: use array_key_exists for the null id", "arun", 2, ago(hours: 1), race)
+        }
+        func first(_ lines: ClosedRange<Int>) -> LineOrigin {
+            origin(lines, "e04b7d1", "Filters for the session list", "dara", 3, ago(days: 640), filters)
+        }
+        func team(_ lines: ClosedRange<Int>) -> LineOrigin {
+            origin(lines, "58c2fa9", "Match a review asked of a team", "noor", 4, ago(days: 121), teams)
+        }
+        func new(_ path: String) -> FileAtCommit { FileAtCommit(commit: headOf482, path: path) }
+        func old(_ path: String) -> FileAtCommit { FileAtCommit(commit: baseOf482, path: path) }
+        let user = "src/Filter/UserFilter.php"
+        let session = "src/Filter/SessionFilter.php"
+        return [
+            new(user): .loaded([first(1...7), lock(8...8), review(9...12), lock(13...21), review(22...31), team(32...39)]),
+            old(user): .loaded([first(1...8), team(9...9), first(10...14), team(15...22)]),
+            new(session): .loaded([first(1...11), lock(12...17), review(18...26), lock(27...36), first(37...41)]),
+            old(session): .loaded([first(1...16), team(17...17), first(18...23)]),
+        ]
+    }
+
     // MARK: - What one pull request is made of
 
     /// The description behind `pr-482`, written the way real ones are: a
@@ -452,7 +546,7 @@ public enum SampleData {
         PullRequestDetail(
             headBranch: "fix/session-handler-race",
             baseBranch: "main",
-            additions: 196, deletions: 78, changedFiles: 7,
+            additions: 202, deletions: 87, changedFiles: 8,
             totalComments: 4,
             // The conversation tab, which the pane counted long before it
             // could show it.
@@ -462,13 +556,20 @@ public enum SampleData {
                     createdAt: ago(hours: 5),
                     body: "Is the lock held for the whole write, or only for the "
                         + "`insert`? The migration note in #318 reads as though it "
-                        + "has to cover both."
+                        + "has to cover both.",
+                    reactions: [Reaction(kind: .eyes, count: 1, isMine: false)],
+                    canReact: true
                 ),
                 IssueComment(
                     id: "pr-comment-2", author: "mira", avatarURL: avatar(1),
                     createdAt: ago(hours: 4),
                     body: "Both now. I moved the `begin` up — see "
-                        + "`SessionHandler::write`."
+                        + "`SessionHandler::write`.",
+                    reactions: [
+                        Reaction(kind: .thumbsUp, count: 2, isMine: true),
+                        Reaction(kind: .rocket, count: 1, isMine: false),
+                    ],
+                    canReact: true
                 ),
             ],
             // What the sample's review threads add up to, so the pane and
@@ -523,13 +624,13 @@ public enum SampleData {
     public static func reviewDraft() -> ReviewDraft {
         ReviewDraft(
             pullRequestID: "pr-482",
-            commit: "d34db33f",
+            commit: headOf482,
             comments: [
                 DraftComment(
                     path: "src/Filter/UserFilter.php",
                     line: 18,
                     side: .new,
-                    body: "`isset` is true for a null id. `array_key_exists` is what this means."
+                    body: "`strcasecmp` only folds ASCII. Fine for logins, but a test would pin it down."
                 )
             ],
             // The two texts the conversation page holds, so that page
@@ -692,7 +793,7 @@ public enum SampleData {
             ),
             ChangedFile(
                 path: "src/Filter/UserFilter.php",
-                additions: 20, deletions: 7, change: .modified,
+                additions: 24, deletions: 7, change: .modified,
                 patch: longPatch(
                     header: "@@ -8,18 +8,38 @@ class UserFilter",
                     removed: [
@@ -752,15 +853,25 @@ public enum SampleData {
             // case where a thread's path is not the path the diff draws.
             ChangedFile(
                 path: "src/Filter/SessionIdFilter.php",
-                additions: 1, deletions: 2, change: .renamed,
+                additions: 1, deletions: 9, change: .renamed,
+                // The method it loses is the one `SessionFilter` gains, so
+                // there is a move for the diff to find.
                 patch: """
-                @@ -14,7 +14,6 @@ class SessionIdFilter
+                @@ -14,13 +14,5 @@ class SessionIdFilter
                      public function matches(array $row): bool
                      {
                 -        #[Deprecated]
                 -        return (int) $row['id'] === $this->id;
                 +        return $row['id'] === $this->id;
                      }
+                -
+                -    private function notExpired(array $row): bool
+                -    {
+                -        $clock = $this->clock ?? new SystemClock();
+                -
+                -        return $row['expires_at'] > $clock->now();
+                -    }
+                 }
                 """,
                 previousPath: "src/Session/LegacySessionFilter.php"
             ),
@@ -768,6 +879,22 @@ public enum SampleData {
                 path: "README.md",
                 additions: 2, deletions: 0, change: .modified,
                 patch: "@@ -1,2 +1,4 @@\n # Platform\n+\n+Requires the 8.4 runtime.\n"
+            ),
+            // Written by a tool, so it starts folded.
+            ChangedFile(
+                path: "composer.lock",
+                additions: 2, deletions: 2, change: .modified,
+                patch: """
+                @@ -211,8 +211,8 @@
+                         {
+                             "name": "octo/clock",
+                -            "version": "1.3.0",
+                -            "reference": "5e1b0c7a",
+                +            "version": "1.4.0",
+                +            "reference": "c92f4d10",
+                             "type": "library"
+                         },
+                """
             ),
             ChangedFile(
                 path: "tests/Session/SessionHandlerTest.php",
@@ -1234,7 +1361,7 @@ public enum SampleData {
         run.saw(.listing("tests/**/Session*"))
         run.saw(.reading("src/Session/SessionHandler.php"))
         run.end(
-            .done(remarks: 4, notes: 2, cost: 0.21, commit: "22da5a177503201b9cbbe78802da6353299f74df"),
+            .done(remarks: 4, notes: 2, cost: 0.21, commit: headOf482),
             at: start.addingTimeInterval(142)
         )
         return run
