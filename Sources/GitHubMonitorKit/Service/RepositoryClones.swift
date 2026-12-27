@@ -21,6 +21,7 @@ public enum RepositoryClones {
         case failed(step: String, why: String)
         case refused(String)
         case commitMissing(String)
+        case strangeTree(String)
 
         public var errorDescription: String? {
             switch self {
@@ -34,6 +35,8 @@ public enum RepositoryClones {
                 "GitHub refused this app's token for \(repository). The token needs the repo scope, and access to the repository if it is private."
             case .commitMissing(let commit):
                 "The pull request's commit \(commit.prefix(8)) is not on GitHub any more. Refresh and try again."
+            case .strangeTree(let path):
+                "\(path) no longer belongs to the app's clone, and may hold changes of yours. Move it away and try again."
             }
         }
     }
@@ -170,54 +173,92 @@ public enum RepositoryClones {
         )
         let store = store(for: repository, under: root)
         let tree = place ?? tree(for: repository, number: number, under: root)
-        let source = remote ?? Self.remote(for: repository)
+        let clone = Git(git: git, environment: environment, repository: repository, store: store)
 
         return try await gate.through(repository) {
-            func step(_ named: String, _ arguments: [String]) async throws {
-                let outcome = try await Shell.run(git, arguments, environment: environment)
-                guard outcome.status == 0 else {
-                    if refusal(outcome.why) { throw Failure.refused(repository) }
-                    throw Failure.failed(step: named, why: outcome.why)
-                }
-            }
-
-            if !FileManager.default.fileExists(atPath: store.appendingPathComponent("HEAD").path) {
-                await progress(.cloning)
-                try FileManager.default.createDirectory(
-                    at: store.deletingLastPathComponent(), withIntermediateDirectories: true
-                )
-                try? FileManager.default.removeItem(at: store)
-                try await step(
-                    "clone \(repository)",
-                    ["clone", "--bare", "--filter=blob:none", "--quiet", source, store.path]
-                )
-            } else {
-                await progress(.fetching)
-            }
-
-            try await step(
-                "fetch pull request #\(number)",
-                [
-                    "-C", store.path, "fetch", "--quiet", "--filter=blob:none", "origin",
-                    "+refs/pull/\(number)/head:refs/review/\(number)",
-                ]
-            )
-
-            let known = try await Shell.run(
-                git, ["-C", store.path, "cat-file", "-e", "\(commit)^{commit}"],
-                environment: environment
-            )
-            guard known.status == 0 else { throw Failure.commitMissing(commit) }
+            try await bring(commit, of: number, into: clone, from: remote, progress: progress)
 
             // Whatever an earlier run left behind for this pull request.
             await clear(tree, from: store, git: git, environment: environment)
 
             await progress(.checkingOut)
-            try await step(
+            try await clone.step(
                 "check out #\(number)",
-                ["-C", store.path, "worktree", "add", "--detach", "--quiet", tree.path, commit]
+                ["worktree", "add", "--detach", "--quiet", tree.path, commit]
             )
             return tree
+        }
+    }
+
+    /// git at work in one repository's clone.
+    private struct Git: Sendable {
+        let git: URL
+        let environment: [String: String]
+        let repository: String
+        let store: URL
+
+        /// Runs it in the clone, or in one of its trees.
+        func run(in place: URL? = nil, _ arguments: [String]) async throws -> Shell.Outcome {
+            try await Shell.run(
+                git, ["-C", (place ?? store).path] + arguments, environment: environment
+            )
+        }
+
+        func step(_ named: String, in place: URL? = nil, _ arguments: [String]) async throws {
+            try check(try await run(in: place, arguments), named)
+        }
+
+        func check(_ outcome: Shell.Outcome, _ named: String) throws {
+            guard outcome.status == 0 else {
+                if refusal(outcome.why) { throw Failure.refused(repository) }
+                throw Failure.failed(step: named, why: outcome.why)
+            }
+        }
+
+        /// What it answers, or nil where it has no answer.
+        func answer(in place: URL? = nil, _ arguments: [String]) async throws -> String? {
+            let outcome = try await run(in: place, arguments)
+            guard outcome.status == 0 else { return nil }
+            return String(decoding: outcome.output, as: UTF8.self)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+    }
+
+    /// Clones the repository or fetches into its clone, so that this commit
+    /// of the pull request is there.
+    private static func bring(
+        _ commit: String, of number: Int, into git: Git, from remote: String?,
+        progress: @Sendable (Stage) async -> Void
+    ) async throws {
+        let store = git.store
+        if !FileManager.default.fileExists(atPath: store.appendingPathComponent("HEAD").path) {
+            await progress(.cloning)
+            try FileManager.default.createDirectory(
+                at: store.deletingLastPathComponent(), withIntermediateDirectories: true
+            )
+            try? FileManager.default.removeItem(at: store)
+            let source = remote ?? Self.remote(for: git.repository)
+            // Not through `git.step`, which works in the clone.
+            try git.check(
+                try await Shell.run(
+                    git.git, ["clone", "--bare", "--filter=blob:none", "--quiet", source, store.path],
+                    environment: git.environment
+                ),
+                "clone \(git.repository)"
+            )
+        } else {
+            await progress(.fetching)
+        }
+
+        try await git.step(
+            "fetch pull request #\(number)",
+            [
+                "fetch", "--quiet", "--filter=blob:none", "origin",
+                "+refs/pull/\(number)/head:refs/review/\(number)",
+            ]
+        )
+        guard try await git.answer(["cat-file", "-e", "\(commit)^{commit}"]) != nil else {
+            throw Failure.commitMissing(commit)
         }
     }
 
@@ -251,6 +292,166 @@ public enum RepositoryClones {
         _ = try? await Shell.run(
             git, ["-C", store.path, "worktree", "prune"], environment: environment
         )
+    }
+
+    // MARK: - A tree for the editor
+
+    /// A pull request's files as an editor opens them.
+    public struct EditorTree: Equatable, Sendable {
+        public let folder: URL
+        /// The commit it stands at, where that is not the one asked for:
+        /// somebody has worked in it, so it was left as it is.
+        public let keptAt: String?
+    }
+
+    /// The tree of one pull request that somebody reads in their editor.
+    public static func editorTree(for repository: String, number: Int, under root: URL) -> URL {
+        folder(for: repository, under: root).appendingPathComponent("edit-\(number)", isDirectory: true)
+    }
+
+    /// Where the app last put the editor's tree. A tree standing anywhere
+    /// else has somebody's own commits in it.
+    private static func mark(_ number: Int) -> String { "refs/editor/\(number)" }
+
+    /// There while a tree is being made. One left behind says that nobody
+    /// was ever handed the tree, so it can be cleared.
+    private static func unfinished(_ number: Int) -> String { "refs/editor-unfinished/\(number)" }
+
+    /// The pull request's files at this commit, to stay for as long as it
+    /// is open.
+    ///
+    /// Apart from the review's tree, which goes when the review ends: an
+    /// editor holds on to the files, and what is typed there is
+    /// somebody's work. So this one follows the pull request only while
+    /// nothing in it was touched.
+    public static func prepareForEditor(
+        repository: String,
+        number: Int,
+        commit: String,
+        under root: URL,
+        token: String?,
+        remote: String? = nil,
+        progress: @escaping @Sendable (Stage) async -> Void = { _ in }
+    ) async throws -> EditorTree {
+        guard let git = git() else { throw Failure.gitMissing }
+        let environment = environment(
+            token: token, base: ProcessInfo.processInfo.environment
+        )
+        let store = store(for: repository, under: root)
+        let tree = editorTree(for: repository, number: number, under: root)
+        let clone = Git(git: git, environment: environment, repository: repository, store: store)
+
+        return try await gate.through(repository) {
+            let isUnfinished = try await clone.answer(
+                ["rev-parse", "--verify", "--quiet", unfinished(number)]
+            ) != nil
+            let isThere = FileManager.default.fileExists(atPath: tree.path) && !isUnfinished
+            if isThere {
+                // A folder the clone knows nothing of may hold somebody's
+                // work: the clone was deleted beside it, say.
+                guard let head = try await clone.answer(in: tree, ["rev-parse", "HEAD"]),
+                    try await clone.answer(["rev-parse", "--verify", "--quiet", mark(number)]) != nil
+                else { throw Failure.strangeTree(tree.path) }
+                if head == commit { return EditorTree(folder: tree, keptAt: nil) }
+                guard try await isUntouched(tree, number: number, in: clone) else {
+                    return EditorTree(folder: tree, keptAt: head)
+                }
+            }
+
+            try await bring(commit, of: number, into: clone, from: remote, progress: progress)
+            await progress(.checkingOut)
+            if isThere {
+                try await clone.step(
+                    "move to the newest commit of #\(number)", in: tree,
+                    ["checkout", "--detach", "--quiet", commit]
+                )
+            } else {
+                try await clone.step("begin", ["update-ref", unfinished(number), commit])
+                await clear(tree, from: store, git: git, environment: environment)
+                ignoreWhatEditorsLeave(in: store)
+                try await clone.step(
+                    "check out #\(number)",
+                    ["worktree", "add", "--detach", "--quiet", tree.path, commit]
+                )
+            }
+            try await clone.step("note the commit", ["update-ref", mark(number), commit])
+            _ = try await clone.run(["update-ref", "-d", unfinished(number)])
+            return EditorTree(folder: tree, keptAt: nil)
+        }
+    }
+
+    /// Whether the editor's tree is still just what the app put there.
+    private static func isUntouched(_ tree: URL, number: Int, in clone: Git) async throws -> Bool {
+        guard let mark = try await clone.answer(["rev-parse", "--verify", "--quiet", mark(number)]),
+            try await clone.answer(in: tree, ["rev-parse", "HEAD"]) == mark,
+            // On a branch: somebody made one to work on.
+            try await clone.answer(in: tree, ["symbolic-ref", "--quiet", "HEAD"]) == nil
+        else { return false }
+        return try await clone.answer(in: tree, ["status", "--porcelain"]) == ""
+    }
+
+    /// Whether nothing the repository ignores was put in the tree. Moving
+    /// it leaves such a file alone, but removing it would take somebody's
+    /// `.env` along without git calling that a change.
+    private static func holdsNothingIgnored(_ tree: URL, in clone: Git) async throws -> Bool {
+        guard let status = try await clone.answer(
+            in: tree, ["status", "--porcelain", "--ignored"]
+        ) else { return false }
+        return status.split(separator: "\n").allSatisfy { line in
+            line.hasSuffix(".idea/") || line.hasSuffix(".DS_Store")
+        }
+    }
+
+    /// An editor's own folder is not somebody's work, and would otherwise
+    /// make every tree it was opened in look like some.
+    private static func ignoreWhatEditorsLeave(in store: URL) {
+        let info = store.appendingPathComponent("info")
+        try? FileManager.default.createDirectory(at: info, withIntermediateDirectories: true)
+        try? ".idea/\n.DS_Store\n".write(
+            to: info.appendingPathComponent("exclude"), atomically: true, encoding: .utf8
+        )
+    }
+
+    /// The pull requests an editor's tree is kept for.
+    public static func editorTrees(under root: URL) -> [PullRequestAddress] {
+        func names(in folder: URL) -> [String] {
+            ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).sorted()
+        }
+        return names(in: root).flatMap { owner in
+            names(in: root.appendingPathComponent(owner)).flatMap { name in
+                let repository = "\(owner)/\(name)"
+                guard FileManager.default.fileExists(atPath: store(for: repository, under: root).path) else {
+                    return [PullRequestAddress]()
+                }
+                return names(in: folder(for: repository, under: root)).compactMap { tree in
+                    guard tree.hasPrefix("edit-"), let number = Int(tree.dropFirst(5)) else { return nil }
+                    return PullRequestAddress(repository: repository, number: number)
+                }
+            }
+        }
+    }
+
+    /// Takes the editor's tree away, unless somebody has worked in it.
+    /// Answers whether it is gone.
+    @discardableResult
+    public static func releaseEditorTree(
+        for repository: String, number: Int, under root: URL
+    ) async throws -> Bool {
+        guard let git = git() else { throw Failure.gitMissing }
+        let clone = Git(
+            git: git, environment: environment(token: nil, base: ProcessInfo.processInfo.environment),
+            repository: repository, store: store(for: repository, under: root)
+        )
+        let tree = editorTree(for: repository, number: number, under: root)
+        return try await gate.through(repository) {
+            guard try await isUntouched(tree, number: number, in: clone),
+                try await holdsNothingIgnored(tree, in: clone)
+            else { return false }
+            // Without `--force`, so git looks once more for itself.
+            guard try await clone.run(["worktree", "remove", tree.path]).status == 0 else { return false }
+            _ = try await clone.run(["update-ref", "-d", mark(number)])
+            return true
+        }
     }
 
     // MARK: - Reading a commit without a tree
@@ -321,12 +522,16 @@ public enum RepositoryClones {
     ///
     /// `more` says there were others. git finds a hundred thousand lines
     /// in a fifth of a second; it is drawing them that does not scale.
+    ///
+    /// - Parameter asName: the whole word and its exact case, which is what
+    ///   a name in code is.
     public static func search(
-        _ text: String, at commit: String, repository: String, under root: URL, limit: Int
+        _ text: String, at commit: String, repository: String, under root: URL, limit: Int,
+        asName: Bool = false
     ) async throws -> (matches: [Match], more: Bool) {
         // shortcut: git folds case for ASCII only, so "Ä" does not find "ä"; use -P with (?i) if that bites.
         let outcome = try await reading(
-            ["grep", "-I", "-i", "-F", "-n", "-z", "--no-color", "-e", text, commit],
+            ["grep", "-I", asName ? "-w" : "-i", "-F", "-n", "-z", "--no-color", "-e", text, commit],
             repository: repository, under: root
         )
         // One is git's way of saying it found nothing.

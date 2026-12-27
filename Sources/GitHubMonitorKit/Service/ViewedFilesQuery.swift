@@ -72,6 +72,19 @@ public enum ViewedFilesQuery {
     }
     """
 
+    /// How many files are ticked in one request.
+    static let batch = 50
+
+    /// Several at once, for a whole folder.
+    public static func document(setting viewed: Bool, count: Int) -> String {
+        let mutation = viewed ? "markFileAsViewed" : "unmarkFileAsViewed"
+        let parameters = (0..<count).map { "$p\($0): String!" }.joined(separator: ", ")
+        let files = (0..<count).map {
+            "f\($0): \(mutation)(input: { pullRequestId: $id, path: $p\($0) }) { clientMutationId }"
+        }.joined(separator: "\n  ")
+        return "mutation($id: ID!, \(parameters)) {\n  \(files)\n}"
+    }
+
     public static func document(setting viewed: Bool) -> String {
         viewed ? markDocument : unmarkDocument
     }

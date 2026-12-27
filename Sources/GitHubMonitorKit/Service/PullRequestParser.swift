@@ -88,8 +88,16 @@ public enum PullRequestParser {
             // What GitHub counted, plus anything the title named that it
             // did not: both are links this pull request has.
             linkedTotal: max(recorded.total, links.count { $0.kind == .closes }),
-            labels: IssueParser.labels(from: node)
+            labels: IssueParser.labels(from: node),
+            size: size(from: node)
         )
+    }
+
+    static func size(from node: [String: Any]) -> PullRequestSize? {
+        guard let additions = node["additions"] as? Int, let deletions = node["deletions"] as? Int,
+            let files = node["changedFiles"] as? Int
+        else { return nil }
+        return PullRequestSize(additions: additions, deletions: deletions, files: files)
     }
 
     /// Counts the reviewers behind a pull request.

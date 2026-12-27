@@ -221,6 +221,25 @@ enum AppMenu {
         case .previousConversation: String(UnicodeScalar(NSUpArrowFunctionKey)!)
         case .nextUnviewed: String(UnicodeScalar(NSRightArrowFunctionKey)!)
         case .viewedAndNext: "v"
+        case .nextChange: String(UnicodeScalar(NSDownArrowFunctionKey)!)
+        case .previousChange: String(UnicodeScalar(NSUpArrowFunctionKey)!)
+        case .back: "["
+        case .forward: "]"
+        case .quickOpen: "o"
+        case .definition: "j"
+        case .lastChange, .blame: "b"
+        case .openInEditor: "e"
+        }
+    }
+
+    private static func modifiers(for jump: DiffJump) -> NSEvent.ModifierFlags {
+        switch jump {
+        // Beside Option and the other two arrows, which are the files.
+        case .nextChange, .previousChange: [.option]
+        case .back, .forward: [.command]
+        case .quickOpen: [.command, .shift]
+        case .blame: [.command, .option]
+        default: [.control, .command]
         }
     }
 
@@ -327,8 +346,8 @@ enum AppMenu {
             let item = ActionItem(
                 title: jump.label, keyEquivalent: key(for: jump), action: { jumpInDiff(jump) }
             )
-            item.keyEquivalentModifierMask = [.control, .command]
-            item.canRun = canJumpInDiff
+            item.keyEquivalentModifierMask = modifiers(for: jump)
+            item.canRun = jump.yieldsToTyping ? canStepDiffFile : canJumpInDiff
             menu.addItem(item)
         }
 

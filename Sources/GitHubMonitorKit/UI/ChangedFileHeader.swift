@@ -33,6 +33,9 @@ struct ChangedFileHeader: View {
     var isWhole = false
     /// Nil where there is nothing between the hunks to go and get.
     var expand: (() -> Void)?
+    /// Opens the file in the person's own editor. Nil where there is none
+    /// to open it in.
+    var edit: (() -> Void)?
     /// This file's diff on GitHub. Nil where the pull request cannot
     /// name it.
     var url: URL?
@@ -99,6 +102,14 @@ struct ChangedFileHeader: View {
                     }
                     .buttonStyle(.accessoryBar)
                     .help(isWhole ? "Back to the changed lines" : "Show the whole file")
+                }
+
+                if let edit {
+                    Button(action: edit) {
+                        Image(systemName: "square.and.pencil")
+                    }
+                    .buttonStyle(.accessoryBar)
+                    .help("Open in your editor (\u{2303}\u{2318}E for the line under the pointer)")
                 }
 
                 if let url {

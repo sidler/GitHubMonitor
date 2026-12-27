@@ -58,7 +58,7 @@ private struct FullReviewSettingsView: View {
     var body: some View {
         Form {
             Section("Where the clones live") {
-                Text("*Full review* clones each repository it reviews into this folder, once, and checks every pull request out beside the clone at its own commit. Your own checkouts are never touched. The tree a review reads is removed when it is done; the clone stays, so the next review only fetches.")
+                Text("*Full review* clones each repository it reviews into this folder, once, and checks every pull request out beside the clone at its own commit. Your own checkouts are never touched. The tree a review reads is removed when it is done, and the one your editor opens when the pull request is closed; the clone stays, so the next review only fetches.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
 
@@ -400,6 +400,16 @@ private struct GeneralSettingsView: View {
 
     @StateObject private var loginItem = LoginItemModel()
 
+    private func chooseCheckouts() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.prompt = "Use this folder"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        settings.checkoutsRoot = url.path
+    }
+
     var body: some View {
         Form {
             Section("Menu bar") {
@@ -487,6 +497,30 @@ private struct GeneralSettingsView: View {
                 .lineLimit(1)
 
                 Text("The patch only. File names and the tree beside them keep their size, and \u{2318}+ and \u{2318}\u{2212} change this while a diff is open. The numbers are the line's place in both files \u{2014} before the change, then after. Side by side puts the old file beside the new one, and can also be switched from the diff's own header.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Section("Editor") {
+                Picker("Open code in", selection: $settings.editor) {
+                    ForEach(ExternalEditor.allCases, id: \.self) { option in
+                        Text(option.label).tag(option)
+                    }
+                }
+                LabeledContent("Your checkouts are in") {
+                    HStack {
+                        Text(verbatim: settings.checkoutsRoot.isEmpty ? "Not needed" : settings.checkoutsRoot)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        Button("Choose\u{2026}") { chooseCheckouts() }
+                        if !settings.checkoutsRoot.isEmpty {
+                            Button("Clear") { settings.checkoutsRoot = "" }
+                        }
+                    }
+                }
+
+                Text("\u{2303}\u{2318}E in a diff opens the line under the pointer, in a copy of the pull request at its own commit. The app makes it from the clone *Full review* uses, and removes it once the pull request is closed, unless you have changed or added something in it. Name the folder of your own checkouts to open those instead, as they stand \u{2014} whichever branch that is. One is found by the address of its remote, in the folder or up to two below it.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

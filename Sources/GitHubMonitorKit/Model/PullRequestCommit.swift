@@ -20,6 +20,11 @@ public struct PullRequestCommit: Identifiable, Hashable, Sendable {
     /// says whether it is green now, and this says since when.
     public let checks: ChecksStatus
     public let url: URL?
+    /// The commit it was made on, which is what its changes are measured
+    /// against.
+    public let parent: String?
+    /// Whether it joins two branches.
+    public let isMerge: Bool
 
     public var id: String { oid }
 
@@ -31,7 +36,9 @@ public struct PullRequestCommit: Identifiable, Hashable, Sendable {
         avatarURL: URL? = nil,
         committedAt: Date = .distantPast,
         checks: ChecksStatus = .none,
-        url: URL? = nil
+        url: URL? = nil,
+        parent: String? = nil,
+        isMerge: Bool = false
     ) {
         self.oid = oid
         self.abbreviated = abbreviated ?? String(oid.prefix(7))
@@ -41,6 +48,8 @@ public struct PullRequestCommit: Identifiable, Hashable, Sendable {
         self.committedAt = committedAt
         self.checks = checks
         self.url = url
+        self.parent = parent
+        self.isMerge = isMerge
     }
 }
 

@@ -184,7 +184,9 @@ struct PopoverView: View {
                     compact: true,
                     viewer: state.viewer?.login,
                     toggle: { controller.togglePreview(for: item) },
-                    markRead: { Task { await controller.markRead(item) } }
+                    markRead: { Task { await controller.markRead(item) } },
+                    markDone: { Task { await controller.markDone(item) } },
+                    unsubscribe: { Task { await controller.unsubscribe(item) } }
                 )
             }
 

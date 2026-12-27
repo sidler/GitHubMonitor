@@ -12,7 +12,8 @@ public enum ConversationQuery {
 
     /// The fields that say whether a comment is one's own to change. In
     /// every place comments are read with their authors.
-    public static let ownership = "viewerDidAuthor viewerCanUpdate"
+    /// The reactions are read along with them.
+    public static let ownership = "viewerDidAuthor viewerCanUpdate \(ReactionQuery.fields)"
 
     static func document(for kind: Kind) -> String {
         switch kind {

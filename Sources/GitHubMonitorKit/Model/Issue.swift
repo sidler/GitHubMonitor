@@ -210,10 +210,13 @@ public struct IssueComment: Identifiable, Hashable, Sendable {
     /// How it is changed, where it is one's own to change. Nil leaves it
     /// something to read, which is what everybody else's are.
     public var editing: ConversationQuery.Kind?
+    public internal(set) var reactions: [Reaction]
+    /// Whether this person may leave one. A locked conversation takes none.
+    public var canReact: Bool
 
     public init(
         id: String, author: String, avatarURL: URL?, createdAt: Date, body: String,
-        editing: ConversationQuery.Kind? = nil
+        editing: ConversationQuery.Kind? = nil, reactions: [Reaction] = [], canReact: Bool = false
     ) {
         self.id = id
         self.author = author
@@ -221,6 +224,8 @@ public struct IssueComment: Identifiable, Hashable, Sendable {
         self.createdAt = createdAt
         self.body = body
         self.editing = editing
+        self.reactions = reactions
+        self.canReact = canReact
     }
 }
 

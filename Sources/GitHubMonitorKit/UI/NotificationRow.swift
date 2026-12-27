@@ -19,6 +19,8 @@ struct NotificationRow: View {
     var viewer: String?
     let toggle: () -> Void
     let markRead: () -> Void
+    let markDone: () -> Void
+    let unsubscribe: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -33,6 +35,12 @@ struct NotificationRow: View {
         // Only where the row is not part of a selectable list: a tap gesture
         // there swallows the click the list needs to change its selection.
         .modifier(TapToToggle(enabled: inlinePreview, toggle: toggle))
+        .contextMenu {
+            Button("Done", action: markDone)
+            Button("Mark as Read", action: markRead)
+            Divider()
+            Button("Unsubscribe", action: unsubscribe)
+        }
     }
 
     private var summary: some View {
@@ -172,6 +180,11 @@ struct NotificationRow: View {
             }
             // Marking read also clears it from the GitHub web inbox.
             .help("Marks the thread read on GitHub, not just here")
+
+            Button(action: markDone) {
+                Label("Done", systemImage: "checkmark")
+            }
+            .help("Files it away here and in GitHub's inbox, until something new happens")
 
             Spacer()
         }

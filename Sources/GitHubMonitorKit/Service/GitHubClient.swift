@@ -203,6 +203,13 @@ public struct GitHubClient: Sendable {
         return try await perform(request).1
     }
 
+    @discardableResult
+    public func delete(_ url: URL) async throws -> HTTPURLResponse {
+        var request = URLRequest(url: url)
+        request.httpMethod = "DELETE"
+        return try await perform(request).1
+    }
+
     /// A POST carrying a body, for the REST endpoints that take logins
     /// where GraphQL would want node ids.
     public func post(

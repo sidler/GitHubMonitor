@@ -30,6 +30,32 @@ public struct DiffLineNumber: Equatable, Sendable {
 /// from the top of the patch gives the right answer only until the second
 /// `@@`.
 public enum DiffLineNumbers {
+    /// The line of the old file that a line of the new one was, whether
+    /// the patch carries it or not. Nil for a line the patch adds.
+    public static func old(forNew line: Int, in patch: String) -> Int? {
+        // How far the two files are apart after what has been read so far.
+        var offset = 0
+        for (text, number) in zip(patch.components(separatedBy: "\n"), read(patch)) {
+            if DiffPatchLine.isHunkHeader(text), let start = starts(ofHunk: text) {
+                // Between two hunks, or before the first.
+                if start.new > line { return line + offset }
+                offset = start.old - start.new
+            } else if number.new == line {
+                return number.old
+            } else if number.old == nil, number.new != nil {
+                offset -= 1
+            } else if number.old != nil, number.new == nil {
+                offset += 1
+            }
+        }
+        return line + offset
+    }
+
+    /// The line of the new file at or after a line of the old one.
+    public static func new(forOld line: Int, in patch: String) -> Int? {
+        read(patch).drop { ($0.old ?? 0) < line }.lazy.compactMap(\.new).first
+    }
+
     /// One entry per line of the patch, in order.
     ///
     /// Lines that are in neither file -- the hunk headers themselves, and

@@ -48,6 +48,7 @@ struct SideBySidePatch: View {
     /// belong to the review, not to whichever file is on screen.
     @ObservedObject var boxes: DraftBoxes
     @Environment(\.diffFind) private var find
+    @Environment(\.diffTools) private var tools
     @StateObject private var hovered = HoveredRow()
     /// Where a block of lines starts, the same as the one-column diff.
     @StateObject private var anchor = DraftAnchor()
@@ -58,6 +59,8 @@ struct SideBySidePatch: View {
         // Lazy, for the same reason the single column is: a long file
         // built every row on every pass, and most of them were nowhere
         // near the screen.
+        let rows = rows
+        let blame = tools?.blame(path, false)
         LazyVStack(alignment: .leading, spacing: 0) {
             ForEach(rows) { row in
                 switch row.kind {
@@ -70,6 +73,9 @@ struct SideBySidePatch: View {
                         .frame(width: width * 2 + Self.dividerWidth, alignment: .leading)
                         .zIndex(here.contains { boxes.isReplying(to: $0.id) } ? 1 : 0)
                 default:
+                    if let tools, case .pair(let left, let right) = row.kind {
+                        captions(tools, left: left, right: right, width: width)
+                    }
                     // Both sides in one row, so a line that wraps on one
                     // side takes the other down with it and the two columns
                     // cannot drift apart.
@@ -100,6 +106,20 @@ struct SideBySidePatch: View {
                                 .padding(.vertical, 1)
                                 .padding(.leading, ReviewThreadView.inset)
                         }
+                    }
+
+                    .blamed(
+                        blame, Self.blamedLine(row),
+                        above: rows.indices.contains(row.id - 1) ? Self.blamedLine(rows[row.id - 1]) : nil
+                    )
+
+                    if case .pair(_, let right) = row.kind,
+                        let said = tools?.annotations(in: path, at: right?.number), !said.isEmpty
+                    {
+                        // Under the new file, which is the one the checks read.
+                        AnnotationRows(annotations: said)
+                            .frame(width: width, alignment: .leading)
+                            .padding(.leading, width + Self.dividerWidth)
                     }
 
                     if let writing {
@@ -149,6 +169,53 @@ struct SideBySidePatch: View {
                 )
             }
         }
+    }
+
+    /// The line of a row whose author is named: the one taken out, where
+    /// there is one. Who wrote the line that replaces it is no question.
+    private static func blamedLine(_ row: Row) -> DiffSpot? {
+        guard case .pair(let left, let right) = row.kind else { return nil }
+        if let left, left.text.hasPrefix("-"), let number = left.number {
+            return DiffSpot(side: .old, number: number)
+        }
+        return right?.number.map { DiffSpot(side: .new, number: $0) }
+    }
+
+    /// Where the lines of a row came from or went to, where a block of
+    /// them starts here.
+    @ViewBuilder
+    private func captions(
+        _ tools: DiffTools, left: DiffCell?, right: DiffCell?, width: CGFloat
+    ) -> some View {
+        let gone = movedEnd(left?.number, .old, kind: left?.text)
+        let came = movedEnd(right?.number, .new, kind: right?.text)
+        if gone?.opens == true || came?.opens == true {
+            HStack(alignment: .top, spacing: Self.dividerWidth) {
+                Group {
+                    if let gone, gone.opens {
+                        MovedCaption(end: gone, side: .old, path: path, visit: tools.visit)
+                    } else {
+                        Color.clear.frame(height: 0)
+                    }
+                }
+                .frame(width: width, alignment: .leading)
+                Group {
+                    if let came, came.opens {
+                        MovedCaption(end: came, side: .new, path: path, visit: tools.visit)
+                    } else {
+                        Color.clear.frame(height: 0)
+                    }
+                }
+                .frame(width: width, alignment: .leading)
+            }
+        }
+    }
+
+    private func movedEnd(
+        _ number: Int?, _ side: ReviewThread.Side, kind text: String?
+    ) -> MovedLines.End? {
+        guard let number, let text, text.hasPrefix(side == .old ? "-" : "+") else { return nil }
+        return tools?.moved.end(of: DiffSpot(side: side, number: number), in: path)
     }
 
     /// What a row carries of the review being written.
@@ -296,6 +363,10 @@ struct SideBySidePatch: View {
                     found: marks.found,
                     current: marks.current
                 )
+                    .followed(
+                        by: tools, at: text.spot.map { DiffLanding(path: path, line: $0) },
+                        width: codeWidth(width), fontSize: fontSize
+                    )
                     .foregroundStyle(kind?.textTint ?? Color(nsColor: .labelColor))
                     .padding(.trailing, 12)
             } else {
@@ -305,7 +376,13 @@ struct SideBySidePatch: View {
         .padding(.vertical, 1)
         .frame(width: width, alignment: .topLeading)
         .frame(maxHeight: .infinity, alignment: .topLeading)
-        .background(kind?.background ?? Self.absent, in: Rectangle())
+        .background(
+            kind?.background(
+                moved: movedEnd(text?.spot?.number, side, kind: text?.whole) != nil
+            ) ?? Self.absent,
+            in: Rectangle()
+        )
+        .lineMenu(tools, at: text?.spot.map { DiffLanding(path: path, line: $0) })
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: text?.whole ?? ""))
     }
@@ -404,6 +481,11 @@ struct SideBySidePatch: View {
         return CGFloat(gutterDigits) * advance + Self.gutterPadding
     }
 
+    /// How much of a column is left for the code itself.
+    private func codeWidth(_ column: CGFloat) -> CGFloat {
+        column - gutterWidth - markerWidth - 12
+    }
+
     /// One character, plus the room either side of it.
     private var markerWidth: CGFloat { advance + 10 }
 
@@ -479,11 +561,16 @@ struct SideBySidePatch: View {
             // The same text on both sides, because that is what an
             // unchanged line is. One blob fills two columns.
             HStack(alignment: .top, spacing: 0) {
-                contextCell(line.source, number: line.number + gap.oldOffset, width: width)
+                contextCell(line.source, number: line.number + gap.oldOffset, line: line.number, width: width)
                 Divider().frame(width: Self.dividerWidth)
-                contextCell(line.source, number: line.number, width: width)
+                contextCell(line.source, number: line.number, line: line.number, width: width)
             }
             .fixedSize(horizontal: false, vertical: true)
+            .blamed(
+                tools?.blame(path, false), DiffSpot(side: .new, number: line.number),
+                above: shown.contains { $0.contains(line.number - 1) }
+                    ? DiffSpot(side: .new, number: line.number - 1) : nil
+            )
         }
         if !expansion.remainderIsAbove(gap) { expander(gap, width: width) }
     }
@@ -514,7 +601,7 @@ struct SideBySidePatch: View {
     }
 
     private func contextCell(
-        _ source: String, number: Int, width: CGFloat
+        _ source: String, number: Int, line: Int, width: CGFloat
     ) -> some View {
         HStack(alignment: .top, spacing: 0) {
             // The patch rows' own gutter, to the point. It used to be a
@@ -542,6 +629,11 @@ struct SideBySidePatch: View {
                 font: font,
                 emphasis: [],
                 emphasisTint: .clear
+            )
+            .followed(
+                by: tools,
+                at: DiffLanding(path: path, line: DiffSpot(side: .new, number: line)),
+                width: codeWidth(width) + 12, fontSize: fontSize
             )
             Spacer(minLength: 0)
         }

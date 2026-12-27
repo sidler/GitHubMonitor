@@ -15,6 +15,8 @@ struct NotificationDetailView: View {
     let viewer: String?
     let reload: () -> Void
     let markRead: () -> Void
+    let markDone: () -> Void
+    let unsubscribe: () -> Void
     let close: () -> Void
     /// What the box for an answer needs. Nil leaves the pane a reader.
     var writing: ConversationWriting?
@@ -104,6 +106,17 @@ struct NotificationDetailView: View {
                     Image(systemName: "arrow.clockwise")
                 }
                 .help("Reload the conversation")
+
+                Button(action: unsubscribe) {
+                    Label("Unsubscribe", systemImage: "bell.slash")
+                        .labelStyle(.iconOnly)
+                }
+                .help("No more news about this until you are named or write in it, and gone from the inbox. A repository you watch still sends its news.")
+
+                Button(action: markDone) {
+                    Label("Done", systemImage: "checkmark")
+                }
+                .help("Files it away here and in GitHub's inbox, until something new happens")
 
                 Button(action: markRead) {
                     Label("Mark as read", systemImage: "envelope.open")

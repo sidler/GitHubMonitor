@@ -13,7 +13,7 @@ public enum ChangedFilesQuery {
     /// How many files are read before the overlay stops and says there are
     /// more. A pull request past this is not one anybody reviews from a
     /// side pane, and every page is another request.
-    public static let maximumFiles = 300
+    public static let maximumFiles = 1_000
 
     public static func url(owner: String, name: String, number: Int, page: Int = 1) -> URL? {
         URL(

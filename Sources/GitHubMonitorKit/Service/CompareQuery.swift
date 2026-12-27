@@ -14,12 +14,33 @@ public enum CompareQuery {
         )
     }
 
+    /// The commit two branches have in common.
+    ///
+    /// Asked for with the second page: the files all come with the first,
+    /// and nobody wants them here.
+    public static func mergeBaseURL(repository: String, base: String, head: String) -> URL? {
+        guard let parts = ChangedFilesQuery.repository(repository) else { return nil }
+        return URL(
+            string: "https://api.github.com/repos/\(parts.owner)/\(parts.name)"
+                + "/compare/\(base)...\(head)?per_page=1&page=2"
+        )
+    }
+
+    public static func mergeBase(from data: Data) throws -> String {
+        guard let answer = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+            let base = (answer["merge_base_commit"] as? [String: Any])?["sha"] as? String
+        else { throw GitHubError.decoding("the comparison named no common commit") }
+        return base
+    }
+
     /// The changes to the files of this pull request.
     ///
     /// Only those: a merge of the base branch brings everything that
-    /// happened there with it, and none of that is under review.
+    /// happened there with it, and none of that is under review. Nil takes
+    /// them all, for a commit that touches files the pull request ends up
+    /// leaving alone.
     public static func changes(
-        from data: Data, within files: [ChangedFile]
+        from data: Data, within files: [ChangedFile]?
     ) throws -> SpanChanges {
         guard let answer = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
             let status = answer["status"] as? String,
@@ -31,9 +52,9 @@ public enum CompareQuery {
         case "identical": return .nothing
         default: return .rewritten
         }
-        let ours = Set(files.map(\.path))
+        let ours = files.map { Set($0.map(\.path)) }
         let changed = nodes.compactMap(ChangedFilesQuery.file(from:)).filter {
-            ours.contains($0.path)
+            ours?.contains($0.path) ?? true
         }
         return changed.isEmpty ? .nothing : .files(ChangedFilesQuery.ordered(changed))
     }

@@ -980,8 +980,10 @@ struct CommitsSection: View {
 
     private func row(_ commit: PullRequestCommit, isHead: Bool) -> some View {
         Button {
-            guard let url = commit.url else { return }
-            NSWorkspace.shared.open(url)
+            guard case .loaded(let all) = commits,
+                let range = CommitRange(from: commit.oid, to: commit.oid, in: all)
+            else { return }
+            pane.controller.openReview(for: pullRequestID, at: range)
         } label: {
             HStack(alignment: .top, spacing: 7) {
                 AvatarView(url: commit.avatarURL, size: 15)
@@ -1024,6 +1026,11 @@ struct CommitsSection: View {
         }
         .buttonStyle(.plain)
         .pointerStyle(.link)
-        .help("Open this commit on GitHub")
+        .help("Read this commit in the review")
+        .contextMenu {
+            if let url = commit.url {
+                Button("Open on GitHub") { NSWorkspace.shared.open(url) }
+            }
+        }
     }
 }

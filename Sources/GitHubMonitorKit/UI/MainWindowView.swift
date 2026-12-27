@@ -430,7 +430,9 @@ struct ContentColumn: View {
                 inlinePreview: false,
                 viewer: state.viewer?.login,
                 toggle: { controller.inspect(item) },
-                markRead: { Task { await controller.markRead(item) } }
+                markRead: { Task { await controller.markRead(item) } },
+                markDone: { Task { await controller.markDone(item) } },
+                unsubscribe: { Task { await controller.unsubscribe(item) } }
             )
             .padding(.vertical, rowPadding)
         }
@@ -1127,6 +1129,8 @@ struct InspectorColumn: View {
                 viewer: state.viewer?.login,
                 reload: { controller.reloadThread(for: item) },
                 markRead: { Task { await controller.markRead(item) } },
+                markDone: { Task { await controller.markDone(item) } },
+                unsubscribe: { Task { await controller.unsubscribe(item) } },
                 close: { controller.closeInspector() },
                 writing: ConversationWriting(
                     state: state, controller: controller, repository: item.repository
