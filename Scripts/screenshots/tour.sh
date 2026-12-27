@@ -1,5 +1,5 @@
 #!/bin/bash
-# tour.sh — builds Docs/screenshots/<theme>/tour.gif from the captures that
+# tour.sh [light|dark] — builds Docs/screenshots/<theme>/tour.gif from the captures that
 # are already there, one theme's ground under each.
 set -euo pipefail
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/common.sh"
@@ -8,9 +8,9 @@ build_tools
 
 # The tour in the README's lead: what the app is, in the order somebody
 # meets it. Keep it to captures that read at 1000 points wide.
-FRAMES=(window review fullreview-run conversation remark trends)
+FRAMES=(window review usages fullreview-run conversation remark trends)
 
-for theme in light dark; do
+for theme in ${1:-light dark}; do
   ground='#ffffff'
   [ "$theme" = dark ] && ground='#0b0e16'
   paths=()

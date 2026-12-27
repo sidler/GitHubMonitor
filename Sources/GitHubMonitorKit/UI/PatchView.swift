@@ -1978,7 +1978,7 @@ struct PatchLines: View {
             for place in lines.lazy.compactMap({ addable($0.number) }).prefix(2) {
                 let box = boxes.open(path: path, line: place.line, side: place.side)
                 if box.text.isEmpty {
-                    box.text = "A remark written here but not added."
+                    box.text = "Why does the module id lose its quotes here?"
                 }
             }
         }

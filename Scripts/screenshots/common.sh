@@ -10,12 +10,12 @@ BUILT="$ROOT/.build/screenshot-tools"
 APP="$ROOT/.build/GitHubMonitor.app"
 SHOTS="$ROOT/Docs/screenshots"
 
-# The three Swift helpers are compiled once and kept in .build, which is
+# The Swift helpers are compiled once and kept in .build, which is
 # already ignored. They are tiny; building them costs a second.
 build_tools() {
   mkdir -p "$BUILT"
   local name
-  for name in windows crop gif; do
+  for name in windows crop gif point; do
     if [ ! -x "$BUILT/$name" ] || [ "$TOOLS/$name.swift" -nt "$BUILT/$name" ]; then
       swiftc -O -o "$BUILT/$name" "$TOOLS/$name.swift"
     fi
@@ -47,14 +47,39 @@ print(text, end='')
 PY
 }
 
+# The commit the sample's review is of, read for the same reason.
+sample_commit() {
+  sed -n 's/.*headOf482 = "\([0-9a-f]*\)".*/\1/p' \
+    "$ROOT/Sources/GitHubMonitorKit/Model/SampleData.swift"
+}
+
 # Every launch: the seeded lists rather than this machine's own, no learned
 # voice, and the default brief. Anything else would put somebody's private
 # repository names on a public page.
+#
+# And how a diff is read, so a picture does not depend on what the person
+# taking it last chose. Written as property list fragments where the app
+# reads a number or a switch: a bare word would reach it as text.
+OVERRIDES=(
+  -savedLists "" -fullReviewVoice ""
+  -AppleLanguages "(en)" -AppleLocale en_US -AppleShowScrollBars WhenScrolling
+  -diffPaging oneFile -diffLayout unified
+  -diffFontSize "<real>12</real>"
+  -showsDiffInspector "<true/>" -showsDiffLineNumbers "<true/>"
+  -showsBlame "<false/>" -hidesWhitespaceChanges "<false/>"
+  -diffSidebarWidth "<real>300</real>" -diffInspectorWidth "<real>330</real>"
+)
 launch() {
   pkill -f 'GitHubMonitor.app/Contents/MacOS' >/dev/null 2>&1 || true
   sleep 1
   open -n -a "$APP" --args --sample --theme "${THEME:-dark}" \
-    -savedLists "" -fullReviewVoice "" -fullReviewBrief "$BRIEF" "$@"
+    "${OVERRIDES[@]}" -fullReviewBrief "$BRIEF" "$@"
+  # A slow machine takes far longer to put its first window up.
+  local waited=0
+  until "$BUILT/windows" "GitHub Monitor" | awk -F'\t' '$4 != "" { found = 1 } END { exit !found }' \
+      || [ "$waited" -ge 60 ]; do
+    sleep 1; waited=$((waited + 1))
+  done
   sleep 6
   "$BUILT/windows" "GitHub Monitor"
 }
@@ -69,3 +94,8 @@ front() {
   sleep 0.8
 }
 down() { osascript -e 'tell application "System Events" to key code 125' >/dev/null 2>&1 || true; sleep 0.5; }
+# choose <menu> <item>: by the menu bar, for what only a key does.
+choose() {
+  osascript -e "tell application \"System Events\" to tell process \"GitHubMonitor\" to click menu item \"$2\" of menu \"$1\" of menu bar item \"$1\" of menu bar 1" >/dev/null
+  sleep 1.2
+}

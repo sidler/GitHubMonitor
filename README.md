@@ -8,7 +8,7 @@ window gives the full lists, the diffs, the charts and the settings.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="Docs/screenshots/dark/tour.gif">
-  <img alt="A tour: the lists and a row's detail pane, a review in its own window, the patch in two columns, a remark being written, the label picker, and the charts" src="Docs/screenshots/light/tour.gif">
+  <img alt="A tour: the lists and a row's detail pane, a review in its own window, a name looked up from the diff, the full review's progress, the conversation, a remark being written, and the charts" src="Docs/screenshots/light/tour.gif">
 </picture>
 
 The project page is at <https://sidler.github.io/GitHubMonitor/>.
@@ -154,11 +154,21 @@ its commit until it is closed. A copy you have changed something in is neither
 moved nor removed. Under *Settings → General* you choose the editor and, if you
 would rather land in your own checkouts, the folder they are in.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="Docs/screenshots/dark/usages.png">
+  <img alt="A name looked up from the diff: where it is declared and every line that uses it, under the patch" src="Docs/screenshots/light/usages.png">
+</picture>
+
 **Less in the way.** The bar over the diff narrows it to one commit or to
 several, and hides changes that are only indentation, except in languages where
 indentation means something. Files a tool wrote start folded, and code that
 only moved is drawn fainter with a note of where from. Remarks go on the newest
 commit, so an older one is read only.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="Docs/screenshots/dark/blame.png">
+  <img alt="Who wrote each line beside the patch, and a method drawn fainter with a note of the file it moved from" src="Docs/screenshots/light/blame.png">
+</picture>
 
 **Only what is new.** When somebody has pushed since your last review, a line
 over the diff offers just those changes, within the files of the pull request.
@@ -291,11 +301,6 @@ open the section; the count beside the other numbers costs nothing.
 written at the head of a title or in a description. A panel — the same one from
 the list, from both detail panes and from the diff — summarises the other side
 without leaving what you were reading.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="Docs/screenshots/dark/links.png">
-  <img alt="The panel over the review: the pull request and what it fixes" src="Docs/screenshots/light/links.png">
-</picture>
 
 **Where a ticket stands.** An issue's pane says what state it is in, who it is
 on, and the boards it sits on with the column it is in on each. The column can

@@ -20,6 +20,8 @@ export THEME
 
 build_tools
 BRIEF="$(default_brief)"
+# Where "matches" stands in the window of UserFilter.php, on the screen.
+MATCHES="621 762"
 OUT="$SHOTS/$THEME"
 mkdir -p "$OUT"
 WORK="$(mktemp -d)"
@@ -41,8 +43,7 @@ end tell
 EOS
     sleep 1.2
   fi
-  osascript -e 'tell application "GitHub Monitor" to activate' >/dev/null 2>&1 || true
-  sleep 0.5
+  front
   while [ "$i" -lt "$tabs" ]; do
     osascript -e 'tell application "System Events" to key code 48' >/dev/null 2>&1 || true
     i=$((i + 1))
@@ -77,7 +78,7 @@ panel() {
   echo "  $(basename "$out")"
 }
 
-echo "== the review: unified, side by side, the full review's panel, the conversation, the links =="
+echo "== the review: unified, side by side, the full review's panel, the conversation =="
 launch --open reviews --diff UserFilter.php >/dev/null
 sleep 3; front
 press "#482" "Unified"
@@ -93,8 +94,34 @@ press "#482" "Show what the full review did"
 for _ in 1 2 3; do press "#482" "The file before this one"; done
 focus "#482"
 shot "#482" "$OUT/conversation.png" 1400 880
-press "#482" "What this pull request is for"
-shot "#482" "$OUT/links.png" 1400 880
+
+echo "== who wrote each line, and the block that moved =="
+launch --open reviews --diff SessionFilter.php >/dev/null
+sleep 3; front
+press "#482" "Who wrote each line"
+focus "#482"
+# Taller, for the moved method at the end of the file.
+shot "#482" "$OUT/blame.png" 1400 1060
+press "#482" "Who wrote each line"
+
+echo "== a name looked up, and a file opened by its name =="
+"$HERE/fixture-clone.sh" "$WORK/repos" "$(sample_commit)"
+launch --open reviews --diff UserFilter.php -fullReviewRoot "$WORK/repos" >/dev/null
+sleep 3; front
+focus "#482"
+shot "#482" "$WORK/unused.png" 1400 880
+# "matches" on line 16. Only the picture says where that is: look at it
+# again when anything above that line changes.
+"$BUILT/point" $MATCHES command
+sleep 2
+shot "#482" "$OUT/usages.png" 1400 880
+launch --open reviews --diff UserFilter.php -fullReviewRoot "$WORK/repos" >/dev/null
+sleep 3; front
+shot "#482" "$WORK/unused.png" 1400 880
+choose View "Open File Quickly…"
+osascript -e 'tell application "System Events" to keystroke "sess"' >/dev/null
+sleep 1.5
+shot "#482" "$OUT/quickopen.png"
 
 echo "== the box a remark is written in =="
 launch --open reviews --diff UserFilter.php --draft >/dev/null
@@ -102,7 +129,7 @@ sleep 9; front
 press "#482" "Unified"
 focus "#482"
 shot "#482" "$WORK/remark-window.png" 1400 880
-"$BUILT/crop" "$WORK/remark-window.png" "$OUT/remark.png" 358 142 650 208 >/dev/null
+"$BUILT/crop" "$WORK/remark-window.png" "$OUT/remark.png" 312 205 740 205 1400 >/dev/null
 echo "  remark.png"
 
 echo "== the window, and the label picker over it =="
@@ -115,9 +142,10 @@ shot "Reviews Requested" "$OUT/labels.png" 1320 840
 echo "== an issue: its board, and what is under it =="
 launch --open issues >/dev/null
 sleep 4; front
-down; down; sleep 1.5
+# The epic is the last of the five.
+down; down; down; down; down; sleep 1.5
 shot "My Issues" "$WORK/issues.png" 1320 840
-"$BUILT/crop" "$WORK/issues.png" "$OUT/subissues.png" 920 0 400 840 >/dev/null
+"$BUILT/crop" "$WORK/issues.png" "$OUT/subissues.png" 920 0 400 600 1320 >/dev/null
 echo "  subissues.png"
 
 echo "== settings: the lists, and the full review =="
@@ -142,7 +170,7 @@ echo "== the menu bar and the popover under it =="
 # else takes focus, so this cannot be split across two shell invocations.
 pkill -f 'GitHubMonitor.app/Contents/MacOS' >/dev/null 2>&1 || true
 sleep 1
-open -n -a "$APP" --args --sample --theme "$THEME" -savedLists "" -fullReviewVoice "" --open popover
+open -n -a "$APP" --args --sample --theme "$THEME" "${OVERRIDES[@]}" --open popover
 sleep 4
 panel "$OUT/menubar.png" from_the_top || echo "  menubar.png not taken — try again" >&2
 

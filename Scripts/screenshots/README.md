@@ -20,7 +20,7 @@ used to land on the right row will one day land on the one below it.
 
 ## Nothing of yours in the frame
 
-The app is started with `--sample`, and with three of your own settings
+The app is started with `--sample`, and with some of your own settings
 overridden for the run only — through the argument domain, so nothing is
 written back:
 
@@ -29,10 +29,12 @@ written back:
 | `-savedLists ""` | Your lists are your employer's repository names. The seeded three are not. |
 | `-fullReviewVoice ""` | The learned voice is a description of how *you* review. |
 | `-fullReviewBrief <default>` | Your brief is yours. The default is read out of `FullReview.swift`, so it cannot go stale. |
+| Language, text size, layout, columns | So a picture does not depend on how the person taking it reads. |
 
-Two settings are written back by the app as it runs, because taking a
+Some settings are written back by the app as it runs, because taking a
 screenshot means resizing a window and pressing buttons: the review
-window's saved frame, and the unified/side-by-side choice. Note them before
+window's saved frame, the unified/side-by-side choice, and the column of
+authors. Note them before
 a run if you care about them.
 
 ## What fights back
@@ -61,6 +63,16 @@ dates, so its durations are the same in every capture, and it ends on the
 sample pull request's own head commit — on any other, the panel correctly
 adds that the pull request has moved on since.
 
+**A name to look up needs files to look through.** The sample's repository
+does not exist, so `fixture-clone.sh` makes a small one where the app would
+keep its clone. The name is ⌘-clicked by its place on the screen, `MATCHES`
+in `capture.sh`: if `usages.png` comes out without a panel, the line has
+moved.
+
+**Pixels.** A picture has as many as the display it was taken on. Those in
+the repository are from one with two to a point; use one like it, or they
+come out blurred on the page.
+
 **`--inspect` does not open an issue's pane.** It works for pull requests.
 For issues the script selects the row with the arrow keys instead.
 
@@ -69,14 +81,16 @@ For issues the script selects the row with the arrow keys instead.
 | | |
 |---|---|
 | `capture.sh` | One theme, every picture. |
+| `fixture-clone.sh` | A clone of the sample repository, for looking names up. |
 | `tour.sh` | Builds both `tour.gif`s from captures already taken. |
 | `common.sh` | Paths, the launch, and the AppleScript wrappers. |
 | `tools/windows.swift` | Lists the app's windows on screen with their ids and bounds. |
 | `tools/crop.swift` | Cuts a region out of a PNG. |
+| `tools/point.swift` | Moves the pointer, and ⌘-clicks. |
 | `tools/gif.swift` | Lays PNGs on a ground and writes one looping GIF. |
 | `tools/press2.applescript` | Presses a button, radio or checkbox by its help text. |
 | `tools/defocus.applescript` | Moves the keyboard focus somewhere that draws no ring. |
 | `tools/axdump.applescript` | Lists a window's pressable things — for finding the help text to press by. |
 
-The three Swift helpers are compiled into `.build/screenshot-tools` on
+The Swift helpers are compiled into `.build/screenshot-tools` on
 first use.

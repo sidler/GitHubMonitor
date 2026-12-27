@@ -3,986 +3,442 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>GitHub Monitor — know what GitHub is waiting on</title>
-<meta name="description" content="A macOS menu bar app that shows how much GitHub work is waiting for you — and lets you read the diff, write the remarks, approve and merge without leaving it.">
+<title>GitHub Monitor: review pull requests in a native Mac app</title>
+<meta name="description" content="A Mac app for developers who review on GitHub. It counts what is waiting in the menu bar and opens every pull request in a window where you read, look things up, comment, approve and merge.">
 <link rel="canonical" href="https://sidler.github.io/GitHubMonitor/">
 <meta property="og:type" content="website">
-<meta property="og:title" content="GitHub Monitor — know what GitHub is waiting on">
-<meta property="og:description" content="A macOS menu bar app that shows how much GitHub work is waiting for you — and lets you do most of the reviewing without leaving it.">
+<meta property="og:title" content="GitHub Monitor: review pull requests in a native Mac app">
+<meta property="og:description" content="Definitions, blame, check results and a full review by Claude Code, in the diff itself. Free and open source.">
 <meta property="og:url" content="https://sidler.github.io/GitHubMonitor/">
-<meta property="og:image" content="https://sidler.github.io/GitHubMonitor/Docs/screenshots/light/window.png">
+<meta property="og:image" content="https://sidler.github.io/GitHubMonitor/Docs/screenshots/light/review.png">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0b0e16" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#0d1117" media="(prefers-color-scheme: dark)">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 640 640'%3E%3Crect width='640' height='640' rx='140' fill='%23fff'/%3E%3Cpath fill='%23000' d='M319.6 91.4C193.3 91.4 91.4 194.6 91.4 320.9c0 99.1 63 181.2 147.7 212 12 4.4 23.7-3.6 23.7-15.6v-35.7c-6.3 2.7-14.3 4.4-21.4 4.4-29.4 0-46.9-16-59.4-46-4.9-12-10.3-19.1-20.6-20.6-5.3-.4-7.1-2.7-7.1-5.4 0-5.3 8.8-9.4 17.8-9.4 13 0 24.2 8 35.7 24.6 8.9 13 18.3 18.7 29.5 18.7s18.3-4 28.6-14.3c7.5-7.6 13.4-14.3 18.7-18.7-59-7.1-100.4-49.5-100.4-104.4 0-22.3 8-46.4 21.4-62.6-5.8-14.7-4.8-46 1.8-58.8 17.8-2.3 42 7.1 56.2 20.1 17-5.3 34.9-8 56.8-8s39.7 2.7 55.8 7.6c13.9-12.6 38.4-21.9 56.3-19.7 6.3 12 7.1 43.3 1.3 58.4 14.3 17 21.9 39.7 21.9 63 0 54.9-41.6 96.4-101.3 104 15.1 9.9 25.4 31.3 25.4 55.9v46.4c0 13.4 11.2 21 24.6 15.6 80.8-30.9 144.1-111.6 144.1-211.6 0-126.3-102.7-229.4-229-229.4z'/%3E%3C/svg%3E">
 <style>
-/* ----------------------------------------------------------------
-   tokens
-
-   Light is written out here and dark overrides it below, so the page
-   follows the Mac it is read on — and so do the screenshots, which are
-   taken twice and picked by the same media query.
------------------------------------------------------------------ */
+/* Light here, dark below. The screenshots exist in both and are picked by
+   the same media query, so page and pictures always agree. */
 :root{
   color-scheme:light dark;
-
-  --ink:#0d1117;
-  --ink-2:#424a53;
-  --ink-3:#6b7480;
-  --line:#d8dee4;
-  --line-soft:#e8ecf1;
-  --paper:#ffffff;
-  --paper-2:#f6f8fa;
-
-  /* the hero and the nav over it: their own set, so the whole band can
-     turn over without touching the rules that use it */
-  --night:#ffffff;
-  --night-line:#dde3ea;
-  --night-ink:#0d1117;
-  --night-ink-2:#424a53;
-  --night-strong:#0d1117;
-  --night-fill:#f4f7fa;
-  --night-fill-2:#e9edf3;
-  --night-faint:#6b7480;
-  --night-mono:#424a53;
-  --night-grid:rgba(13,17,23,.055);
-  --hero-glow-1:rgba(47,111,235,.16);
-  --hero-glow-2:rgba(137,87,229,.14);
-
-  --mark-bg:#0d1117;
-  --mark-ink:#ffffff;
-
-  --cta-bg:#0d1117; --cta-ink:#ffffff; --cta-bg-hover:#000000;
-  --cta-shadow:0 10px 26px rgba(13,17,23,.22);
-  --ghost-ink:#0d1117; --ghost-line:#d8dee4;
-  --ghost-fill:#ffffff; --ghost-fill-hover:#f0f3f7;
-
-  --stage-bg:radial-gradient(95% 75% at 50% 0%,#eff3f9 0%,#e5eaf3 58%,#dde4ee 100%);
-  --stage-line:#d3dae3;
-  --stage-shadow:0 40px 90px -34px rgba(31,35,40,.4);
-  --stage-glow:radial-gradient(120% 80% at 50% -10%,rgba(47,111,235,.10),transparent 60%);
-  --shot-ring:rgba(13,17,23,.10);
-  --shot-drop:0 26px 60px -22px rgba(31,35,40,.45);
-  --dot:rgba(13,17,23,.17); --dot-hover:rgba(13,17,23,.38);
-
-  --shot-bg:#ffffff;
-  --shot-pad:linear-gradient(140deg,#eef2f8,#e3e9f3);
-  --shot-border:#d8dee4;
-  --note-bg:#eef3fc;
-  --ic-bg:#eaf0fb;
-  --card-hover-line:#c3ccd7;
-
-  --closing-bg:#0b0e16;
-  --foot-bg:#070a11;
-
-  --blue:#2f6feb;
-  --blue-soft:#58a6ff;
-  --green:#1f883d;
-  --green-soft:#3fb950;
-  --red:#cf222e;
-  --red-soft:#f85149;
-  --amber:#bf8700;
-  --amber-soft:#d29922;
-  --violet:#8957e5;
-
-  --sans:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Inter,Roboto,Helvetica,Arial,sans-serif;
+  --paper:#fff; --paper-2:#f3f5f8; --ink:#14181f; --ink-2:#4b5563; --line:#d5dae1;
+  --link:#0a5cc7;
+  --add:#e6f6e9; --add-strong:#b5e5bf; --add-ink:#116329;
+  --del:#fdebe9; --del-strong:#f8c6c1; --del-ink:#a40e26;
+  --hunk:#e8f0fb; --hunk-ink:#44597a;
+  --btn:#14181f; --btn-ink:#fff;
+  --shot-line:rgba(20,24,31,.5); --shot-shadow:rgba(20,24,31,.16);
+  --sans:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  --display:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",Roboto,Helvetica,Arial,sans-serif;
   --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
-
-  --r-s:8px; --r-m:14px; --r-l:22px;
-  --shadow:0 1px 2px rgba(31,35,40,.06),0 8px 24px rgba(31,35,40,.08);
-  --pad:clamp(20px,5vw,40px);
-  --max:1180px;
+  --pad:clamp(20px,4.5vw,48px);
 }
-
 @media (prefers-color-scheme:dark){
   :root{
-    --ink:#e9edf5;
-    --ink-2:#9aa6bd;
-    --ink-3:#78839a;
-    --line:#2b3447;
-    --line-soft:#1e2636;
-    --paper:#0b0e16;
-    --paper-2:#101624;
-
-    --night:#0b0e16;
-    --night-line:rgba(255,255,255,.10);
-    --night-ink:#e9edf5;
-    --night-ink-2:#9aa6bd;
-    --night-strong:#ffffff;
-    --night-fill:rgba(255,255,255,.05);
-    --night-fill-2:rgba(255,255,255,.12);
-    --night-faint:#8b96ac;
-    --night-mono:#cdd6e6;
-    --night-grid:rgba(255,255,255,.045);
-    --hero-glow-1:rgba(47,111,235,.40);
-    --hero-glow-2:rgba(137,87,229,.28);
-
-    --mark-bg:#ffffff;
-    --mark-ink:#0b0e16;
-
-    --cta-bg:#ffffff; --cta-ink:#0b0e16; --cta-bg-hover:#eef2f8;
-    --cta-shadow:0 10px 30px rgba(0,0,0,.35);
-    --ghost-ink:#ffffff; --ghost-line:rgba(255,255,255,.2);
-    --ghost-fill:rgba(255,255,255,.05); --ghost-fill-hover:rgba(255,255,255,.12);
-
-    --stage-bg:radial-gradient(95% 75% at 50% 0%,#1a2440 0%,#0c111d 58%,#080b12 100%);
-    --stage-line:rgba(255,255,255,.1);
-    --stage-shadow:0 40px 90px -30px rgba(0,0,0,.9);
-    --stage-glow:radial-gradient(120% 80% at 50% -10%,rgba(88,166,255,.14),transparent 60%);
-    --shot-ring:rgba(255,255,255,.09);
-    --shot-drop:0 26px 60px -20px rgba(0,0,0,.9);
-    --dot:rgba(255,255,255,.18); --dot-hover:rgba(255,255,255,.4);
-
-    --shot-bg:#0d1220;
-    --shot-pad:linear-gradient(140deg,#161d2e,#101624);
-    --shot-border:#263146;
-    --note-bg:#121c31;
-    --ic-bg:#16233c;
-    --card-hover-line:#3a4559;
-
-    --closing-bg:#121726;
-    --foot-bg:#080b12;
-
-    --blue:#58a6ff;
-    --blue-soft:#79b8ff;
-    --green:#3fb950;
-    --violet:#a371f7;
-
-    --shadow:0 1px 2px rgba(0,0,0,.4),0 8px 24px rgba(0,0,0,.45);
+    --paper:#0d1117; --paper-2:#151b24; --ink:#eef2f7; --ink-2:#a3aebd; --line:#2c3543;
+    --link:#74b1ff;
+    --add:#12291b; --add-strong:#1d5130; --add-ink:#6fdd8b;
+    --del:#30171b; --del-strong:#6b2529; --del-ink:#ff9d95;
+    --hunk:#17243a; --hunk-ink:#9db4d8;
+    --btn:#eef2f7; --btn-ink:#0d1117;
+    --shot-line:rgba(255,255,255,.55); --shot-shadow:rgba(0,0,0,.6);
   }
 }
-
 *,*::before,*::after{box-sizing:border-box}
-html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
-@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
-body{
-  margin:0;background:var(--paper);color:var(--ink);
-  font-family:var(--sans);font-size:17px;line-height:1.6;
-  -webkit-font-smoothing:antialiased;overflow-x:hidden;
-}
-img{max-width:100%;height:auto;display:block}
-a{color:inherit}
-h1,h2,h3{line-height:1.12;letter-spacing:-.022em;margin:0;font-weight:680}
-p{margin:0}
-code,kbd{font-family:var(--mono)}
-.wrap{max-width:var(--max);margin-inline:auto;padding-inline:var(--pad)}
-.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth;scroll-padding-top:76px}
+body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.58 var(--sans);-webkit-font-smoothing:antialiased}
+img{display:block;max-width:100%;height:auto}
+h1,h2,h3,p,figure,ul,dl,dd,table{margin:0}
+h1,h2,h3{font-family:var(--display);text-wrap:balance}
+h2{font-size:clamp(30px,4.4vw,50px);line-height:1.06;letter-spacing:-.034em;font-weight:720;max-width:20ch}
+h3{font-size:clamp(20px,2vw,24px);line-height:1.22;letter-spacing:-.018em;font-weight:660}
+p{color:var(--ink-2);text-wrap:pretty}
+a{color:var(--link);text-underline-offset:3px}
+a:focus-visible,button:focus-visible{outline:3px solid var(--link);outline-offset:3px;border-radius:6px}
+code{font-family:var(--mono);font-size:.9em}
+kbd{font:500 .84em/1 var(--sans);letter-spacing:.06em;color:var(--ink);white-space:nowrap;
+  padding:.28em .5em .3em;border:1px solid var(--line);border-bottom-width:2px;border-radius:6px;background:var(--paper)}
+.wrap{max-width:1240px;margin-inline:auto;padding-inline:var(--pad)}
+.lead{font-size:clamp(18px,1.7vw,21px);line-height:1.5;max-width:60ch}
 
-/* ----------------------------------------------------------------
-   nav
------------------------------------------------------------------ */
-.nav{position:fixed;inset:0 0 auto 0;z-index:60;transition:background .3s,border-color .3s,backdrop-filter .3s;border-bottom:1px solid transparent}
-.nav.stuck{background:color-mix(in srgb,var(--night) 82%,transparent);backdrop-filter:saturate(1.6) blur(14px);-webkit-backdrop-filter:saturate(1.6) blur(14px);border-bottom-color:var(--night-line)}
-.nav-in{max-width:var(--max);margin-inline:auto;padding:14px var(--pad);display:flex;align-items:center;gap:12px}
-.brand{display:flex;align-items:center;gap:10px;color:var(--night-strong);text-decoration:none;font-weight:620;letter-spacing:-.01em}
-.brand svg{width:26px;height:26px;border-radius:7px;flex:none}
-.brand svg rect{fill:var(--mark-bg)}
-.brand svg path{fill:var(--mark-ink)}
-.nav-links{margin-left:auto;display:flex;align-items:center;gap:4px}
-.nav-links a{color:var(--night-ink-2);text-decoration:none;font-size:14.5px;padding:7px 11px;border-radius:999px;transition:color .2s,background .2s}
-.nav-links a:hover{color:var(--night-strong);background:var(--night-fill-2)}
-.nav-cta{color:var(--cta-ink) !important;border:1px solid var(--cta-bg);background:var(--cta-bg)}
-.nav-cta:hover{background:var(--cta-bg-hover);border-color:var(--cta-bg-hover)}
-@media (max-width:760px){
-  .nav-links a:not(.nav-cta){display:none}
-  .brand{font-size:15.5px}
-  .brand svg{width:23px;height:23px}
-}
+/* nav */
+.nav{position:sticky;top:0;z-index:10;background:var(--paper);border-bottom:1px solid var(--line)}
+.nav .wrap{display:flex;align-items:center;gap:26px;min-height:58px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:660;color:var(--ink);text-decoration:none;margin-right:auto;white-space:nowrap}
+.brand svg{width:26px;height:26px;flex:none}
+.brand rect{fill:var(--ink)} .brand path{fill:var(--paper)}
+.nav a:not(.brand){font-size:15px;color:var(--ink-2);text-decoration:none;padding-block:8px}
+.nav a:not(.brand):hover{color:var(--ink);text-decoration:underline}
+@media (max-width:800px){.nav .opt{display:none}}
 
-/* ----------------------------------------------------------------
-   hero
------------------------------------------------------------------ */
-.hero{position:relative;background:var(--night);color:var(--night-ink);padding:124px 0 86px;overflow:hidden;isolation:isolate}
-.hero::before{/* glow */
-  content:"";position:absolute;z-index:-2;left:50%;top:-320px;width:1400px;height:1000px;transform:translateX(-50%);
-  background:radial-gradient(48% 42% at 50% 42%,var(--hero-glow-1),transparent 70%),
-             radial-gradient(38% 36% at 72% 28%,var(--hero-glow-2),transparent 70%);
-  filter:blur(6px);
-}
-.hero::after{/* grid */
-  content:"";position:absolute;z-index:-1;inset:0;
-  background-image:linear-gradient(var(--night-grid) 1px,transparent 1px),linear-gradient(90deg,var(--night-grid) 1px,transparent 1px);
-  background-size:62px 62px;
-  mask-image:radial-gradient(70% 55% at 50% 10%,#000 0%,transparent 78%);
-  -webkit-mask-image:radial-gradient(70% 55% at 50% 10%,#000 0%,transparent 78%);
-}
-.hero-top{text-align:center;max-width:860px;margin-inline:auto}
-.eyebrow{display:inline-flex;align-items:center;gap:9px;font-size:13px;letter-spacing:.02em;color:var(--night-ink-2);
-  border:1px solid var(--night-line);background:var(--night-fill);padding:6px 14px;border-radius:999px}
-.eyebrow b{color:var(--night-strong);font-weight:600}
-.dot-live{width:7px;height:7px;border-radius:50%;background:var(--green-soft,var(--green));box-shadow:0 0 0 0 rgba(63,185,80,.6);animation:pulse 2.6s infinite}
-@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(63,185,80,.55)}70%{box-shadow:0 0 0 9px rgba(63,185,80,0)}100%{box-shadow:0 0 0 0 rgba(63,185,80,0)}}
-h1.title{margin:26px 0 0;font-size:clamp(40px,6.6vw,72px);font-weight:700;letter-spacing:-.035em;color:var(--night-strong)}
-h1.title em{font-style:normal;background:linear-gradient(100deg,#2f6feb 10%,#8957e5 60%,#2f6feb 95%);-webkit-background-clip:text;background-clip:text;color:transparent}
-@media (prefers-color-scheme:dark){
-  h1.title em{background:linear-gradient(100deg,#58a6ff 10%,#a371f7 60%,#58a6ff 95%);-webkit-background-clip:text;background-clip:text}
-}
-.lede{margin:22px auto 0;max-width:640px;font-size:clamp(17px,2vw,20px);color:var(--night-ink-2);line-height:1.55}
+/* hero */
+.hero{padding:clamp(48px,7vw,96px) 0 0}
+.hero-grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:32px clamp(32px,5vw,80px);align-items:end}
+h1{font-size:clamp(42px,6.6vw,88px);line-height:.98;letter-spacing:-.047em;font-weight:760}
+.actions{display:flex;flex-wrap:wrap;gap:12px 22px;align-items:center;margin-top:26px}
+.btn{display:inline-block;background:var(--btn);color:var(--btn-ink);text-decoration:none;font-weight:600;font-size:16px;padding:13px 20px;border-radius:9px}
+.btn:hover{text-decoration:underline}
+.brew{display:flex;align-items:center;gap:10px;margin-top:18px;max-width:100%}
+.brew code{overflow-x:auto;white-space:nowrap;font-size:14px;color:var(--ink)}
+.copy{font:500 13.5px var(--sans);color:var(--ink);background:var(--paper-2);border:1px solid var(--line);border-radius:7px;padding:6px 11px;cursor:pointer;flex:none}
+.copy:hover{border-color:var(--ink-2)}
+.fine{font-size:14.5px;margin-top:16px}
+/* a window's corners are cut out of its picture, so the shadow has to go by
+   the picture and not by its box */
+.shot img{border-radius:8px;filter:drop-shadow(0 0 1px var(--shot-line)) drop-shadow(0 18px 28px var(--shot-shadow))}
+/* part of a window, where all of it would be too small to read; the numbers
+   are points of the window: left, top, width and height */
+.crop{--k:calc(100%/var(--w));overflow:hidden;aspect-ratio:var(--w)/var(--h);border-radius:12px;border:1px solid var(--line)}
+.crop img{border-radius:0;filter:none;max-width:none;width:calc(var(--W,1400)*var(--k));margin:calc(-1*var(--y)*var(--k)) 0 0 calc(-1*var(--x)*var(--k))}
+.hero .shot{margin-top:clamp(40px,5vw,64px)}
+.hero .shot img{width:100%}
 
-.cta{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;align-items:center;margin-top:34px}
-.btn{display:inline-flex;align-items:center;gap:9px;padding:13px 22px;border-radius:12px;text-decoration:none;font-size:15.5px;font-weight:580;border:1px solid transparent;transition:transform .15s,background .2s,border-color .2s,box-shadow .2s}
-.btn:active{transform:translateY(1px)}
-.btn-primary{background:var(--cta-bg);color:var(--cta-ink);box-shadow:var(--cta-shadow)}
-.btn-primary:hover{background:var(--cta-bg-hover)}
-.btn-ghost{color:var(--ghost-ink);border-color:var(--ghost-line);background:var(--ghost-fill)}
-.btn-ghost:hover{background:var(--ghost-fill-hover)}
+/* sections */
+section{padding-top:clamp(84px,11vw,152px)}
+.head{display:grid;gap:20px}
+.head+*{margin-top:clamp(36px,4.5vw,60px)}
 
-.brewline{display:inline-flex;align-items:center;gap:10px;margin-top:22px;padding:9px 10px 9px 16px;border-radius:12px;
-  border:1px solid var(--night-line);background:var(--night-fill);font-family:var(--mono);font-size:13.5px;color:var(--night-mono)}
-.brewline .mut{color:var(--night-faint)}
-.copy{border:1px solid var(--night-line);background:var(--night-fill-2);color:var(--night-mono);border-radius:8px;
-  padding:5px 10px;font:inherit;font-size:12.5px;cursor:pointer;transition:background .2s,color .2s}
-.copy:hover{color:var(--night-strong)}
-.copy.done{color:var(--green);border-color:color-mix(in srgb,var(--green) 45%,transparent)}
-.fineprint{margin-top:18px;font-size:13.5px;color:var(--night-faint)}
+/* the change, as a diff */
+.diff{border:1px solid var(--line);border-radius:12px;overflow:hidden;font-size:clamp(15px,1.5vw,18px);line-height:1.45}
+.diff-h{display:flex;justify-content:space-between;gap:16px;padding:12px 18px;font:600 15px var(--sans);border-bottom:1px solid var(--line)}
+.diff-h span:last-child{font-weight:500;color:var(--ink-2);white-space:nowrap}
+.diff ul{list-style:none;padding:0}
+.diff li{display:grid;grid-template-columns:44px 1fr;padding:9px 18px 9px 0;color:var(--ink)}
+.diff li::before{text-align:center;font-family:var(--mono)}
+.diff .d{background:var(--del)} .diff .d::before{content:"\2212" / "Before";color:var(--del-ink)}
+.diff .a{background:var(--add)} .diff .a::before{content:"+" / "Now";color:var(--add-ink)}
+.diff .d+.a{margin-bottom:0}
+.diff .a+.d{border-top:1px solid var(--paper)}
+.diff b{font-weight:600;border-radius:4px;padding:1px 3px;margin-inline:-3px;background:var(--add-strong);box-decoration-break:clone;-webkit-box-decoration-break:clone}
+.diff .d b{background:var(--del-strong)}
+.diff-f{padding:12px 18px;background:var(--hunk);color:var(--hunk-ink);font-size:15px}
+.diff-f a{color:inherit}
 
-/* ----------------------------------------------------------------
-   stage — screenshots of the running app, one after another.
-   Nothing here is a drawing of the app: every frame is a capture,
-   and each one exists in both themes.
------------------------------------------------------------------ */
-.stage-shell{margin:58px auto 0;max-width:1120px;padding-inline:var(--pad)}
-.stage{position:relative;width:100%;aspect-ratio:1200/730;border-radius:var(--r-l);overflow:hidden;
-  background:var(--stage-bg);
-  border:1px solid var(--stage-line);
-  box-shadow:var(--stage-shadow)}
-.stage::after{content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;background:var(--stage-glow)}
+/* one feature: picture over the column, words under it */
+.feat{margin-top:clamp(56px,7vw,96px)}
+.feat .words{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:12px clamp(28px,4vw,64px);margin-bottom:28px}
+.feat .shot img{width:100%}
+.side{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:32px clamp(32px,5vw,80px);align-items:center;margin-top:clamp(56px,7vw,96px)}
+.side.rev{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)}
+.side.rev .txt{order:2}
+.side.narrow{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}
+.side h3+p,.pair h3+p{margin-top:12px}
+.txt p+p{margin-top:14px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:48px clamp(28px,4vw,64px);margin-top:clamp(56px,7vw,96px)}
+.pair figure{margin-top:24px}
 
-/* every shot sits in the same grid cell, centred, never scaled past its own size */
-.shots{position:absolute;inset:clamp(14px,3%,34px);display:grid;place-items:center}
-.shots picture{grid-area:1/1;display:block;max-width:100%;max-height:100%}
-.shots img{width:auto;height:auto;max-width:100%;max-height:100%;
-  border-radius:10px;
-  box-shadow:var(--shot-drop),0 0 0 1px var(--shot-ring);
-  opacity:0;transform:translateY(8px) scale(.992);
-  transition:opacity .6s ease,transform .8s cubic-bezier(.2,.8,.3,1)}
-.shots .on img{opacity:1;transform:none}
-/* the menu bar capture is portrait — let it take the full height */
-.shots picture.tall,.shots picture.tall img{height:100%}
+/* short facts */
+.facts{display:grid;grid-template-columns:repeat(3,1fr);gap:0 clamp(28px,4vw,56px);margin-top:clamp(56px,7vw,88px)}
+.facts div{border-top:1px solid var(--line);padding:18px 0 28px}
+.facts dt{font-weight:640}
+.facts dd{color:var(--ink-2);font-size:16px;margin-top:5px}
 
-/* stage chrome: caption + dots */
-.stage-cap{display:flex;align-items:center;gap:14px;justify-content:center;margin-top:20px;flex-wrap:wrap}
-.cap-text{font-size:14.5px;color:var(--night-ink-2);min-height:22px;text-align:center}
-.cap-text b{color:var(--night-strong);font-weight:580}
-.dots{display:flex;gap:7px}
-/* the bar is 5px tall; the button around it is 24, which is the smallest
-   thing a finger should have to find */
-.dots button{width:42px;height:24px;border:0;background:none;cursor:pointer;padding:0;
-  display:grid;place-items:center}
-.dots button::before{content:"";display:block;width:26px;height:5px;border-radius:999px;
-  background:var(--dot);transition:background .3s,width .3s}
-.dots button[aria-current="true"]::before{background:var(--blue);width:40px}
-.dots button:hover::before{background:var(--dot-hover)}
-.playbtn{border:1px solid var(--night-line);background:var(--night-fill);color:var(--night-ink-2);border-radius:999px;
-  width:28px;height:28px;display:grid;place-items:center;cursor:pointer;font-size:11px}
-.playbtn:hover{color:var(--night-strong);background:var(--night-fill-2)}
-@media (prefers-reduced-motion:reduce){
-  .shots img{transition:none;transform:none}
-}
-@media (max-width:760px){
-  .stage{aspect-ratio:4/5}
-  .shots{inset:12px}
-  .stage-shell{margin-top:42px}
-  .cap-text{font-size:13.5px}
-}
-
-/* ----------------------------------------------------------------
-   body
------------------------------------------------------------------ */
-.band{padding:clamp(64px,9vw,112px) 0}
-.band.alt{background:var(--paper-2);border-block:1px solid var(--line-soft)}
-.kicker{font-size:13px;font-weight:620;letter-spacing:.08em;text-transform:uppercase;color:var(--blue)}
-h2{font-size:clamp(28px,4vw,42px);margin-top:12px;letter-spacing:-.03em}
-.sub{margin-top:16px;color:var(--ink-2);font-size:clamp(16px,1.7vw,18.5px);max-width:62ch}
-.center{text-align:center}
-.center .sub{margin-inline:auto}
+/* keys */
+.keys{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:40px clamp(32px,5vw,72px);align-items:start}
+table{border-collapse:collapse;width:100%}
+td,th{padding:10px 0;border-bottom:1px solid var(--line);text-align:left;vertical-align:baseline;font-size:16px}
+th{font-weight:400;width:104px}
+td{color:var(--ink-2)}
+.tint{background:var(--paper-2);margin-top:clamp(84px,11vw,152px);padding-block:clamp(72px,9vw,120px)}
 
 /* install */
-.install-grid{display:grid;gap:26px;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);margin-top:40px;align-items:start}
-.install-grid>*{min-width:0}
-@media (max-width:860px){.install-grid{grid-template-columns:1fr}}
-/* a terminal is dark in both themes, because a terminal is */
-.term{border-radius:var(--r-m);overflow:hidden;border:1px solid #1d2535;background:#0d1220;box-shadow:var(--shadow)}
-.term-h{display:flex;align-items:center;gap:7px;padding:10px 14px;background:#141b2b;border-bottom:1px solid #1d2535}
-.term-h .tl{width:10px;height:10px}
-.term-h span{margin-left:8px;font-size:12px;color:#7f8ca3;font-family:var(--mono)}
-.term pre{margin:0;padding:18px 18px 20px;font-family:var(--mono);font-size:13.5px;line-height:2;color:#cdd6e6;overflow-x:auto}
-.term pre .p{color:#3fb950;user-select:none}
-.term pre .c{color:#6e7a92}
-.note{margin-top:18px;padding:16px 18px;border-left:3px solid var(--blue);background:var(--note-bg);border-radius:0 var(--r-s) var(--r-s) 0;font-size:15px;color:var(--ink-2)}
-.req{list-style:none;margin:0;padding:0}
-.req li{display:flex;gap:12px;padding:13px 0;border-bottom:1px solid var(--line-soft);font-size:15.5px;color:var(--ink-2)}
-.req li:last-child{border-bottom:0}
-.req b{color:var(--ink);font-weight:600}
-.req .tick{color:var(--green);flex:none;margin-top:3px}
+.install{display:grid;grid-template-columns:1fr 1fr;gap:40px clamp(32px,5vw,80px);align-items:start}
+pre{margin:0;padding:18px 20px;overflow-x:auto;background:var(--paper-2);border:1px solid var(--line);border-radius:10px;font:14.5px/1.9 var(--mono)}
+.install ol,.install ul{margin:14px 0 0;padding-left:1.2em;color:var(--ink-2)}
+.install li{padding-left:4px;margin-top:9px}
+.install li b{color:var(--ink);font-weight:600}
+footer{margin-top:clamp(84px,10vw,140px);border-top:1px solid var(--line);padding:30px 0 48px;font-size:15px}
+footer nav{display:flex;flex-wrap:wrap;gap:10px 24px}
+footer p{margin-top:16px;font-size:14.5px}
 
-/* feature rows */
-.frow{display:grid;grid-template-columns:minmax(0,.86fr) minmax(0,1.14fr);gap:clamp(28px,5vw,66px);align-items:center;
-  margin-top:clamp(52px,7vw,92px)}
-.frow:first-of-type{margin-top:clamp(40px,5vw,60px)}
-.frow.flip{grid-template-columns:minmax(0,1.14fr) minmax(0,.86fr)}
-.frow.flip .ftext{order:2}
-/* one column, and the text first again — .frow.flip needs naming here, or its
-   own two-column rule outranks the reset and leaves the text in a sliver */
 @media (max-width:900px){
-  .frow,.frow.flip{grid-template-columns:1fr}
-  .frow.flip .ftext{order:0}
+  .hero-grid,.side,.side.rev,.side.narrow,.keys,.install,.feat .words,.pair{grid-template-columns:minmax(0,1fr)}
+  .side.rev .txt{order:0}
+  .facts{grid-template-columns:1fr 1fr}
 }
-.ftext h3{font-size:clamp(22px,2.6vw,28px);letter-spacing:-.025em}
-.ftext p{margin-top:14px;color:var(--ink-2);font-size:16.5px}
-.flist{list-style:none;margin:20px 0 0;padding:0}
-.flist li{position:relative;padding-left:26px;margin-top:11px;color:var(--ink-2);font-size:16px}
-.flist li::before{content:"";position:absolute;left:3px;top:10px;width:7px;height:7px;border-radius:50%;background:var(--blue)}
-.shot{border-radius:var(--r-m);overflow:hidden;border:1px solid var(--shot-border);background:var(--shot-bg);
-  box-shadow:0 2px 4px rgba(31,35,40,.04),0 18px 44px -14px rgba(31,35,40,.26)}
-.shot picture{display:block}
-.shot img{width:100%}
-.shot.pad{padding:14px;background:var(--shot-pad)}
-.shot.pad img{border-radius:8px;border:1px solid var(--shot-ring)}
-/* a wide, short close-up reads better across the column than beside the text */
-.fullrow{margin-top:clamp(52px,7vw,92px)}
-.fullrow .ftext{max-width:70ch}
-.fullrow figure{margin:30px 0 0}
-.shot.pad.closeup{padding:clamp(16px,3vw,34px)}
-.shot.pad.closeup img{width:100%;max-width:900px;margin-inline:auto;
-  box-shadow:0 10px 30px -10px rgba(31,35,40,.3)}
-
-/* grid of small features */
-.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:18px;margin-top:44px}
-.card{border:1px solid var(--line);border-radius:var(--r-m);padding:22px;background:var(--paper);transition:transform .2s,box-shadow .2s,border-color .2s}
-.card:hover{transform:translateY(-3px);box-shadow:var(--shadow);border-color:var(--card-hover-line)}
-.card .ic{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;background:var(--ic-bg);color:var(--blue);margin-bottom:14px}
-.card h4{margin:0;font-size:16.5px;font-weight:620;letter-spacing:-.01em}
-.card p{margin-top:8px;color:var(--ink-2);font-size:14.5px;line-height:1.55}
-
-/* steps */
-.steps{counter-reset:s;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:26px;margin-top:40px}
-.step{position:relative;padding-top:52px}
-.step::before{counter-increment:s;content:counter(s);position:absolute;top:0;left:0;width:36px;height:36px;border-radius:50%;
-  background:var(--ink);color:var(--paper);display:grid;place-items:center;font-size:15px;font-weight:620}
-.step h4{margin:0;font-size:17px;font-weight:620}
-.step p{margin-top:8px;color:var(--ink-2);font-size:15px}
-.step code{background:var(--paper-2);border:1px solid var(--line-soft);border-radius:5px;padding:1px 6px;font-size:13px}
-
-/* closing — a dark band in both themes, so it carries its own set */
-.closing{
-  --night-line:rgba(255,255,255,.10);
-  --night-fill:rgba(255,255,255,.05);
-  --night-fill-2:rgba(255,255,255,.12);
-  --night-ink-2:#9aa6bd;
-  --night-strong:#ffffff;
-  --night-mono:#cdd6e6;
-  --night-faint:#6e7a92;
-  --cta-bg:#ffffff; --cta-ink:#0b0e16; --cta-bg-hover:#eef2f8;
-  --cta-shadow:0 10px 30px rgba(0,0,0,.35);
-  --ghost-ink:#ffffff; --ghost-line:rgba(255,255,255,.2);
-  --ghost-fill:rgba(255,255,255,.05); --ghost-fill-hover:rgba(255,255,255,.12);
-  background:var(--closing-bg);color:#fff;text-align:center;padding:clamp(70px,9vw,110px) 0
+@media (max-width:600px){
+  .facts{grid-template-columns:1fr}
+  .diff li{grid-template-columns:32px 1fr;padding-right:12px}
+  /* a window 1400 points wide says nothing at 350: show its middle, and
+     let a finger move it */
+  .wide{overflow-x:auto;margin-inline:calc(-1*var(--pad));padding:2px var(--pad) 30px;scrollbar-width:none}
+  .wide img{width:760px !important;max-width:none}
 }
-.closing h2{color:#fff}
-.closing .sub{color:var(--night-ink-2);margin-inline:auto}
-
-/* footer */
-footer{--mark-bg:#ffffff;--mark-ink:#070a11;
-  background:var(--foot-bg);color:#9aa6bd;padding:46px 0 54px;font-size:14.5px;border-top:1px solid rgba(255,255,255,.07)}
-.foot{display:flex;flex-wrap:wrap;gap:22px;align-items:center}
-.foot .brand{color:#fff}
-.foot nav{margin-left:auto;display:flex;flex-wrap:wrap;gap:22px}
-.foot a{color:#9aa6bd;text-decoration:none}
-.foot a:hover{color:#fff}
-.foot .legal{width:100%;color:#8b94a8;font-size:13.5px;padding-top:12px;border-top:1px solid rgba(255,255,255,.06)}
-
-/* reveal on scroll */
-.rv{opacity:0;transform:translateY(20px);transition:opacity .7s cubic-bezier(.2,.9,.3,1),transform .7s cubic-bezier(.2,.9,.3,1)}
-.rv.in{opacity:1;transform:none}
-
-@media (prefers-reduced-motion:reduce){
-  *,*::before,*::after{animation-duration:.001ms !important;animation-iteration-count:1 !important;transition-duration:.001ms !important}
-  .rv{opacity:1;transform:none}
-}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 </style>
 </head>
 <body>
 
-<header class="nav" id="nav">
-  <div class="nav-in">
-    <a class="brand" href="#top">
-      <svg viewBox="0 0 640 640" aria-hidden="true"><rect width="640" height="640" rx="140" fill="#fff"/><path fill="#0b0e16" d="M319.6 91.4C193.3 91.4 91.4 194.6 91.4 320.9c0 99.1 63 181.2 147.7 212 12 4.4 23.7-3.6 23.7-15.6v-35.7c-6.3 2.7-14.3 4.4-21.4 4.4-29.4 0-46.9-16-59.4-46-4.9-12-10.3-19.1-20.6-20.6-5.3-.4-7.1-2.7-7.1-5.4 0-5.3 8.8-9.4 17.8-9.4 13 0 24.2 8 35.7 24.6 8.9 13 18.3 18.7 29.5 18.7s18.3-4 28.6-14.3c7.5-7.6 13.4-14.3 18.7-18.7-59-7.1-100.4-49.5-100.4-104.4 0-22.3 8-46.4 21.4-62.6-5.8-14.7-4.8-46 1.8-58.8 17.8-2.3 42 7.1 56.2 20.1 17-5.3 34.9-8 56.8-8s39.7 2.7 55.8 7.6c13.9-12.6 38.4-21.9 56.3-19.7 6.3 12 7.1 43.3 1.3 58.4 14.3 17 21.9 39.7 21.9 63 0 54.9-41.6 96.4-101.3 104 15.1 9.9 25.4 31.3 25.4 55.9v46.4c0 13.4 11.2 21 24.6 15.6 80.8-30.9 144.1-111.6 144.1-211.6 0-126.3-102.7-229.4-229-229.4z"/></svg>
-      GitHub Monitor
-    </a>
-    <nav class="nav-links">
-      <a href="#fullreview">Full review</a>
-      <a href="#review">Reviewing</a>
-      <a href="#lists">Lists</a>
-      <a href="#charts">Charts</a>
-      <a href="#install">Install</a>
-      <a class="nav-cta" href="https://github.com/sidler/GitHubMonitor">GitHub</a>
-    </nav>
+<header class="nav">
+  <div class="wrap">
+    <a class="brand" href="#top"><svg viewBox="0 0 640 640" aria-hidden="true"><rect width="640" height="640" rx="140"/><path d="M319.6 91.4C193.3 91.4 91.4 194.6 91.4 320.9c0 99.1 63 181.2 147.7 212 12 4.4 23.7-3.6 23.7-15.6v-35.7c-6.3 2.7-14.3 4.4-21.4 4.4-29.4 0-46.9-16-59.4-46-4.9-12-10.3-19.1-20.6-20.6-5.3-.4-7.1-2.7-7.1-5.4 0-5.3 8.8-9.4 17.8-9.4 13 0 24.2 8 35.7 24.6 8.9 13 18.3 18.7 29.5 18.7s18.3-4 28.6-14.3c7.5-7.6 13.4-14.3 18.7-18.7-59-7.1-100.4-49.5-100.4-104.4 0-22.3 8-46.4 21.4-62.6-5.8-14.7-4.8-46 1.8-58.8 17.8-2.3 42 7.1 56.2 20.1 17-5.3 34.9-8 56.8-8s39.7 2.7 55.8 7.6c13.9-12.6 38.4-21.9 56.3-19.7 6.3 12 7.1 43.3 1.3 58.4 14.3 17 21.9 39.7 21.9 63 0 54.9-41.6 96.4-101.3 104 15.1 9.9 25.4 31.3 25.4 55.9v46.4c0 13.4 11.2 21 24.6 15.6 80.8-30.9 144.1-111.6 144.1-211.6 0-126.3-102.7-229.4-229-229.4z"/></svg> GitHub Monitor</a>
+    <a class="opt" href="#diff">The diff</a>
+    <a class="opt" href="#fullreview">Full review</a>
+    <a class="opt" href="#lists">Lists</a>
+    <a class="opt" href="#keys">Keys</a>
+    <a href="#install">Install</a>
+    <a href="https://github.com/sidler/GitHubMonitor">GitHub</a>
   </div>
 </header>
 
 <main id="top">
 
-<!-- ============================ HERO ============================ -->
-<section class="hero">
-  <div class="wrap hero-top">
-    <span class="eyebrow"><span class="dot-live"></span> <b>v2.20</b> · native macOS · MIT licensed</span>
-    <h1 class="title">Know what GitHub is<br><em>waiting on.</em></h1>
-    <p class="lede">
-      A menu bar app that keeps the counts in sight — and lets you read every file's
-      patch, write the remarks, approve and merge without opening a browser.
-      <strong>Claude Code can read the whole repository first and tell you what it found.</strong>
-    </p>
-
-    <div class="cta">
-      <a class="btn btn-primary" href="https://github.com/sidler/GitHubMonitor/releases/latest">
-        <svg width="17" height="17" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 1a.75.75 0 0 1 .75.75v7.19l2.22-2.22a.75.75 0 1 1 1.06 1.06l-3.5 3.5a.75.75 0 0 1-1.06 0l-3.5-3.5a.75.75 0 0 1 1.06-1.06l2.22 2.22V1.75A.75.75 0 0 1 8 1ZM2.75 13a.75.75 0 0 0 0 1.5h10.5a.75.75 0 0 0 0-1.5H2.75Z"/></svg>
-        Download for macOS
-      </a>
-      <a class="btn btn-ghost" href="https://github.com/sidler/GitHubMonitor">
-        <svg width="17" height="17" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8a8 8 0 0 0 5.47 7.59c.4.07.55-.17.55-.38v-1.33c-2.23.49-2.7-1.07-2.7-1.07-.36-.93-.89-1.18-.89-1.18-.73-.5.05-.49.05-.49.81.06 1.23.83 1.23.83.72 1.23 1.89.87 2.35.67.07-.52.28-.88.51-1.08-1.78-.2-3.65-.89-3.65-3.96 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.03 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.28.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48v2.19c0 .21.15.46.55.38A8 8 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
-        Source on GitHub
-      </a>
-    </div>
-
-    <div class="brewline">
-      <span class="mut">$</span><span id="brewcmd">brew install --cask sidler/tap/githubmonitor</span>
-      <button class="copy" id="copybtn" type="button">Copy</button>
-    </div>
-    <p class="fineprint">Free and MIT licensed · no account anywhere but GitHub</p>
-  </div>
-
-  <!-- ===== the app itself, in screenshots ===== -->
-  <div class="stage-shell">
-    <div class="stage" id="stage">
-      <div class="shots" id="shots">
-        <picture class="tall on"><source srcset="Docs/screenshots/dark/menubar.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/menubar.png" width="406" height="624" decoding="async" alt="The menu bar shows five reviews requested, five of your own pull requests and one unread mention; the popover under it lists them with what has happened to each."></picture>
-        <picture aria-hidden="true"><source srcset="Docs/screenshots/dark/window.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/window.png" width="1320" height="840" decoding="async" alt="The window: the lists in the sidebar, the pull requests of one list, and the detail pane for the selected one."></picture>
-        <picture aria-hidden="true"><source srcset="Docs/screenshots/dark/review.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/review.png" width="1400" height="880" decoding="async" alt="A review in its own window: the file tree, the patch, and the pull request's details beside it."></picture>
-        <picture aria-hidden="true"><source srcset="Docs/screenshots/dark/conversation.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/conversation.png" width="1400" height="880" decoding="async" alt="The conversation page: what was said with a review, what was said on its own, every conversation on the diff, and the remarks not sent yet."></picture>
-        <picture aria-hidden="true"><source srcset="Docs/screenshots/dark/remark.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/remark.png" width="775" height="172" decoding="async" alt="The remark editor: the conventional comment labels, the markdown buttons, and the draft kept until the review is sent."></picture>
-        <picture aria-hidden="true"><source srcset="Docs/screenshots/dark/fullreview-run.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/fullreview-run.png" width="366" height="263" decoding="async" alt="What the full review did: cloning, fetching, checking out and reading, each with its time, then four remarks and two notes waiting in the review."></picture>
-        <picture aria-hidden="true"><source srcset="Docs/screenshots/dark/trends.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/trends.png" width="1320" height="840" decoding="async" alt="The Trends view: how long reviews take, and how much stands open over time."></picture>
-      </div>
-    </div>
-
-    <div class="stage-cap">
-      <button class="playbtn" id="playbtn" type="button" aria-label="Pause the slideshow">&#10074;&#10074;</button>
-      <p class="cap-text" id="caption"><b>The counts live in the menu bar.</b> Reviews requested, your own pull requests, unread mentions.</p>
-      <div class="dots" id="dots" role="tablist" aria-label="Screenshots"></div>
-    </div>
-  </div>
-</section>
-
-<!-- ============================ FULL REVIEW ============================ -->
-<section class="band" id="fullreview">
+<div class="hero">
   <div class="wrap">
-    <p class="kicker">Read before you read</p>
-    <h2>A full review, before yours.</h2>
-    <p class="sub">Press <em>Full review</em> and the app clones the repository, checks the pull
-      request out at its own commit, and has Claude Code read it with the whole thing open — the
-      callers, the tests, the project's own <code>CLAUDE.md</code> — after reading the ticket it
-      resolves, to check the change does what was asked. What it finds is waiting in
-      your review as unsent drafts. Nothing reaches GitHub until you send it.</p>
-
-    <div class="fullrow">
-      <div class="ftext">
-        <h3>It says what it did, and what it cost</h3>
-        <p>Not a spinner. Every step with the time it took, the files it opened and the searches
-          it ran, then what it came back with — and the price, from the figure Claude Code
-          itself reports. The button carries the same line while it works, and the run carries
-          on if you close the diff.</p>
-      </div>
-      <figure class="shot pad closeup"><picture><source srcset="Docs/screenshots/dark/fullreview-run.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/fullreview-run.png" alt="The full review's panel: cloning the repository, fetching the pull request, checking out its commit and Claude Code reviewing, each with its time; seven files read, two searches; four remarks and two notes waiting in the review, and the cost." loading="lazy" width="366" height="263" style="max-width:420px"></picture></figure>
-    </div>
-
-    <div class="frow flip">
-      <div class="ftext">
-        <h3>In your voice, within your brief</h3>
-        <p>The brief is a text box, not something the app keeps to itself: what to look for, how
-          much to say, and which language to say it in. Beyond that it can learn how
-          <em>you</em> review — <em>Analyse</em> reads your last 150 reviews and writes down
-          your tone and what you go after, and the result is a text you can edit or throw away.</p>
-        <ul class="flist">
-          <li>Remarks on the diff's lines, notes on code outside it, and a summary for the review as a whole</li>
-          <li>Every one is a draft: edit it, relabel it, delete it — or send the lot as one review</li>
-          <li>It is given the tools that read and no others, so nothing in the pull request runs on your machine</li>
-          <li>Its own clone, in the app's folder: your checkouts are never touched</li>
-        </ul>
-      </div>
-      <figure class="shot"><picture><source srcset="Docs/screenshots/dark/fullreview.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/fullreview.png" alt="Settings on the Full review tab: where the clones live, the brief Claude Code is given, and Your voice with the Analyse button." loading="lazy" width="1060" height="1000"></picture></figure>
-    </div>
-  </div>
-</section>
-
-<!-- ============================ REVIEW ============================ -->
-<section class="band" id="review">
-  <div class="wrap">
-    <p class="kicker">Review without leaving it</p>
-    <h2>The whole review happens in the app.</h2>
-    <p class="sub">A diff read three words at a time in a 400-point pane is not read. A double-click
-      opens the pull request in a review window of its own, with every file's patch and a tree to
-      jump by — and whatever the full review found already sitting on the lines it is about.</p>
-
-    <div class="frow">
-      <div class="ftext">
-        <h3>A review in a window of its own</h3>
-        <p>Not a card over the list: a window, with the code running to the edges. Several
-          reviews can be open at once as tabs.</p>
-        <ul class="flist">
-          <li>The file tree down one side, the pull request's details down the other</li>
-          <li>All the files at once, or one at a time</li>
-          <li>The words that actually changed are drawn bold</li>
-          <li>The code around a hunk, or the whole file, is a press away</li>
-          <li>The tree marks the files that hold remarks, and can hide the ones you have already ticked</li>
-        </ul>
-      </div>
-      <figure class="shot"><picture><source srcset="Docs/screenshots/dark/review.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/review.png" alt="A review in its own window: the file tree on the left, the patch in the middle with a resolved conversation and a row of hidden lines, and the pull request's details on the right." loading="lazy" width="1400" height="880"></picture></figure>
-    </div>
-
-    <div class="frow flip">
-      <div class="ftext">
-        <h3>Two columns, lined up where it means something</h3>
-        <p>One column is what a patch is and fits anywhere. Two columns put the old file beside
-          the new one, which is what you want when a line was edited rather than replaced.</p>
-        <ul class="flist">
-          <li>Lines are paired only where they are recognisably the same line, so the columns never line up the wrong things</li>
-        </ul>
-      </div>
-      <figure class="shot"><picture><source srcset="Docs/screenshots/dark/side-by-side.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/side-by-side.png" alt="The same patch in two columns with the changed words marked." loading="lazy" width="1400" height="880"></picture></figure>
-    </div>
-
-    <div class="frow">
-      <div class="ftext">
-        <h3>Everything said about it, on one page</h3>
-        <p>The first entry in a review's tree is not a file: it is the conversation. What was
-          said with a review, what was said on its own, and every conversation on the diff —
-          grouped by file, with the line each belongs to.</p>
-        <ul class="flist">
-          <li>Your own unsent remarks are listed under <em>Not sent yet</em>, so nothing is forgotten in a file you turned away from</li>
-          <li>Press one to go to the line it was written on</li>
-        </ul>
-      </div>
-      <figure class="shot"><picture><source srcset="Docs/screenshots/dark/conversation.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/conversation.png" alt="The conversation page: what was said with a review, what was said on its own, the four conversations on the diff grouped by file, and one remark not sent yet." loading="lazy" width="1400" height="880"></picture></figure>
-    </div>
-
-    <div class="fullrow">
-      <div class="ftext">
-        <h3>Write the remark, don't type the markdown</h3>
-        <p>Buttons above the box for the formatting, and a preview of exactly what will be
-          sent. It is markdown that goes to GitHub, so it is markdown the box shows.</p>
-        <ul class="flist">
-          <li>Conventional comment labels over the box, blocking or not</li>
-          <li>A remark can cover a block of lines, and offer the change itself as a suggestion the author takes with one press</li>
-          <li>Several remarks half-written at once, each on its own line — they survive turning to another file, and quitting</li>
-          <li>Closing a review with words still in a box asks what should become of them</li>
-        </ul>
-      </div>
-      <figure class="shot pad closeup"><picture><source srcset="Docs/screenshots/dark/remark.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/remark.png" alt="The box a remark is written in: a row of conventional comment labels, a row of markdown buttons with a preview toggle, the text, and Add and Cancel underneath." loading="lazy" width="775" height="172"></picture></figure>
-    </div>
-
-    <div class="cards">
-      <article class="card">
-        <div class="ic"><svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor"><path d="M1.75 1h12.5c.97 0 1.75.78 1.75 1.75v8.5A1.75 1.75 0 0 1 14.25 13H8.06l-2.57 2.57A1 1 0 0 1 3.8 14.9V13H1.75A1.75 1.75 0 0 1 0 11.25v-8.5C0 1.78.78 1 1.75 1Z"/></svg></div>
-        <h4>Remarks, gathered into one review</h4>
-        <p>Write at any line, and everything you write goes out together as one review — the author is told once rather than five times.</p>
-      </article>
-      <article class="card">
-        <div class="ic"><svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor"><path d="M8 0a8 8 0 1 1 0 16A8 8 0 0 1 8 0Zm3.78 5.22a.75.75 0 0 0-1.06 0L7 8.94 5.28 7.22a.75.75 0 1 0-1.06 1.06l2.25 2.25c.3.3.77.3 1.06 0l4.25-4.25a.75.75 0 0 0 0-1.06Z"/></svg></div>
-        <h4>Approvals bound to a commit</h4>
-        <p>The approval belongs to the commit whose diff was on screen. If somebody pushed while you were reading, it is refused rather than applied to code you did not see.</p>
-      </article>
-      <article class="card">
-        <div class="ic"><svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor"><path d="M5 3.25a1.75 1.75 0 1 0-2.5 1.58v6.34a1.75 1.75 0 1 0 1.5 0V7.4c.47.3 1.03.47 1.63.47h2.12a1.75 1.75 0 1 0 0-1.5H5.63c-.9 0-1.63-.73-1.63-1.62v-.17c.6-.28 1-.89 1-1.58Z"/></svg></div>
-        <h4>Merging, with the reason given</h4>
-        <p>Only the ways that repository allows. What stands in the way is said rather than greyed out: a conflict, checks that have not passed, a review that was asked for and is missing.</p>
-      </article>
-      <article class="card">
-        <div class="ic"><svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor"><path d="M8 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm0 1.5c-2.5 0-6 1.2-6 3.4V15h12v-2.1c0-2.2-3.5-3.4-6-3.4Z"/></svg></div>
-        <h4>@ offers the people it reaches</h4>
-        <p>Not the members of the repository and not whoever has touched it, but GitHub's own answer to who a mention there actually notifies.</p>
-      </article>
-      <article class="card">
-        <div class="ic"><svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor"><path d="M2.5 2h11A1.5 1.5 0 0 1 15 3.5v6A1.5 1.5 0 0 1 13.5 11H9l-3.6 3V11H2.5A1.5 1.5 0 0 1 1 9.5v-6A1.5 1.5 0 0 1 2.5 2Z"/></svg></div>
-        <h4>Conversations where they were written</h4>
-        <p>Each one stands at its line, settled ones folded away, and is answered or settled right there.</p>
-      </article>
-      <article class="card">
-        <div class="ic"><svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor"><path d="M1.5 2h5A1.5 1.5 0 0 1 8 3.5v9A1.5 1.5 0 0 1 6.5 14h-5A1.5 1.5 0 0 1 0 12.5v-9A1.5 1.5 0 0 1 1.5 2Zm8 0h5A1.5 1.5 0 0 1 16 3.5v9a1.5 1.5 0 0 1-1.5 1.5h-5A1.5 1.5 0 0 1 8 12.5v-9A1.5 1.5 0 0 1 9.5 2Z"/></svg></div>
-        <h4>Several reviews at once</h4>
-        <p>Select several rows and open a review window for each.</p>
-      </article>
-      <article class="card">
-        <div class="ic"><svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor"><path d="M8 2a6 6 0 1 1-5.6 8.1.75.75 0 1 1 1.4-.5A4.5 4.5 0 1 0 8 3.5c-1.2 0-2.3.5-3.1 1.2l1.1 1.1H2.5V2.6l1.3 1.3A6 6 0 0 1 8 2Z"/></svg></div>
-        <h4>Ask somebody, or ask again</h4>
-        <p>A filtered list of who the repository can be asked, from either sidebar. A review that was dismissed can be asked for again.</p>
-      </article>
-      <article class="card">
-        <div class="ic"><svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor"><path d="M1 3.5A1.5 1.5 0 0 1 2.5 2h4l2 2h5A1.5 1.5 0 0 1 15 5.5v7A1.5 1.5 0 0 1 13.5 14h-11A1.5 1.5 0 0 1 1 12.5v-9Z"/></svg></div>
-        <h4>Commits, pictures, and what it links to</h4>
-        <p>A pull request's commits with each one's own checks. Pictures in a description are drawn, private attachments included. A panel summarises the issue it closes without leaving the diff.</p>
-      </article>
-    </div>
-  </div>
-</section>
-
-<!-- ============================ LISTS ============================ -->
-<section class="band alt" id="lists">
-  <div class="wrap">
-    <p class="kicker">Know what is waiting</p>
-    <h2>Lists you define, in GitHub's own syntax.</h2>
-    <p class="sub">Each list is a title and one or more GitHub searches, shown as pull requests or
-      as issues. <code>@me</code> is you, and GitHub resolves team membership itself.</p>
-
-    <div class="frow">
-      <div class="ftext">
-        <h3>Rows that answer at a glance</h3>
-        <p>Review decision, check results, whether the pull request still merges into its base
-          branch, how far the review has got — and how long it has been waiting on <em>you</em>.</p>
-        <ul class="flist">
-          <li>A review left waiting on you too long is marked</li>
-          <li>Press a symbol in the legend, or a label on a row, to see only those rows</li>
-          <li>Sorting and grouping per list; each list remembers its own choices</li>
-          <li>Type part of a title to narrow the list, and part of a path to narrow a review's file tree</li>
-          <li>Search the whole diff with ⌘F: every file, its comments and your unsent remarks</li>
-          <li>Browse every file of the pull request's commit, and search them all, not only what changed</li>
-          <li>A detail pane with the branch, the files, every check and each reviewer</li>
-        </ul>
-      </div>
-      <figure class="shot"><picture><source srcset="Docs/screenshots/dark/window.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/window.png" alt="The window: the sidebar, a list of pull requests and the detail pane for the selected row." loading="lazy" width="1320" height="840"></picture></figure>
-    </div>
-
-    <div class="frow flip">
-      <div class="ftext">
-        <h3>A list is a title and a search</h3>
-        <p>Write it in GitHub's own syntax, one search per line, results merged. Each list says
-          what it shows, which symbol it carries, and where it appears — the window, the
-          popover, the menu bar, or any of the three.</p>
-        <ul class="flist">
-          <li>Start from a preset, or from nothing</li>
-          <li>Drag to reorder: the sidebar, the popover and the menu bar all follow that order</li>
-          <li>Export your lists to a file and import them elsewhere</li>
-        </ul>
-      </div>
-      <figure class="shot"><picture><source srcset="Docs/screenshots/dark/lists.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/lists.png" alt="Settings on the Lists tab: the lists with their searches and where each appears, and the editor for the selected one underneath." loading="lazy" width="1060" height="760"></picture></figure>
-    </div>
-
-    <div class="frow">
-      <div class="ftext">
-        <h3>Where a ticket stands, and what is under it</h3>
-        <p>Who it is on, what state it is in, and the boards it sits on with the column it is
-          in on each. Under that, GitHub's own relation rather than a number read out of prose:
-          an epic lists its children with how far through them it is.</p>
-        <ul class="flist">
-          <li>Move it to another column from the pane</li>
-          <li>Group an issue list by board</li>
-          <li>"6 of 11 done" and a bar, with each child's state</li>
-          <li>A sub-task says what it belongs to</li>
-        </ul>
-      </div>
-      <figure class="shot pad"><picture><source srcset="Docs/screenshots/dark/subissues.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/subissues.png" alt="An issue's detail pane: who it is on, the board and column it sits in, and its eleven sub-issues with a bar reading six of eleven done." loading="lazy" width="400" height="840" style="max-width:410px;margin-inline:auto"></picture></figure>
-    </div>
-
-    <div class="frow flip">
-      <div class="ftext">
-        <h3>Labels, set from the pane</h3>
-        <p>The ones an item carries are shown and can be set and cleared against the
-          repository's own list — searchable where it runs to hundreds, with the ones already
-          on it first.</p>
-        <ul class="flist">
-          <li>Works on pull requests and on issues, from the same pane</li>
-          <li>Press a label on a row to see only the rows carrying it</li>
-        </ul>
-      </div>
-      <figure class="shot"><picture><source srcset="Docs/screenshots/dark/labels.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/labels.png" alt="The label picker open over the detail pane: a filter field, the labels already set at the top, and the rest of the repository's labels under them." loading="lazy" width="1320" height="840"></picture></figure>
-    </div>
-
-    <div class="frow">
-      <div class="ftext">
-        <h3>The quick look, under the menu bar</h3>
-        <p>The counts live in the menu bar and the popover gives the short overview — the lists
-          you marked for it, and the unread mentions from the notifications API.</p>
-        <ul class="flist">
-          <li>All counts, a single total, or zeros hidden</li>
-          <li>Mentions filtered by the notification reasons you care about</li>
-          <li>No Dock icon while it is only watching</li>
-        </ul>
-      </div>
-      <figure class="shot pad"><picture><source srcset="Docs/screenshots/dark/menubar.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/menubar.png" alt="The menu bar item and the popover under it." loading="lazy" width="406" height="624" style="max-width:430px;margin-inline:auto"></picture></figure>
-    </div>
-  </div>
-</section>
-
-<!-- ============================ CHARTS ============================ -->
-<section class="band" id="charts">
-  <div class="wrap">
-    <p class="kicker">Analysis</p>
-    <h2>Who is carrying what, and how you review.</h2>
-    <p class="sub">Three views, all drawn from the same data the lists use.</p>
-
-    <div class="frow">
-      <div class="ftext">
-        <h3>Workload, Trends, My Trends</h3>
-        <p><b>Workload</b> is one repository's open pull requests per author, ready and draft as
-          separate segments, plus who does the reviewing and how long the rest of the team waits.
-          <b>Trends</b> follows a repository over time. <b>My Trends</b> is about you.</p>
-        <ul class="flist">
-          <li>How long reviews wait on you, and how fast you answer</li>
-          <li>Who you review with, and who comments on your work</li>
-          <li>How many pull requests stand open, and how many are still drafts</li>
-          <li>Over 30 days, 90 days or 12 months</li>
-        </ul>
-      </div>
-      <figure class="shot"><picture><source srcset="Docs/screenshots/dark/trends.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/trends.png" alt="My Trends: what you opened, when, and who comments on it." loading="lazy" width="1320" height="840"></picture></figure>
-    </div>
-
-    <div class="frow flip">
-      <div class="ftext">
-        <h3>All four Workload views are one table</h3>
-        <p>Named columns, a bar in the row, and a footer under each saying how its numbers
-          are counted — so a ranking can be argued with rather than only looked at.</p>
-        <ul class="flist">
-          <li>Open pull requests per author, ready and draft as separate segments</li>
-          <li>Who does the reviewing, and how long the rest of the team waits for an answer</li>
-          <li>The mean, the slow tail, and the requests that went unanswered</li>
-        </ul>
-      </div>
-      <figure class="shot"><picture><source srcset="Docs/screenshots/dark/workload.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/workload.png" alt="Workload: a table of open pull requests per author with a bar in each row." loading="lazy" width="1320" height="840"></picture></figure>
-    </div>
-  </div>
-</section>
-
-<!-- ============================ QUIET ============================ -->
-<section class="band alt">
-  <div class="wrap center">
-    <p class="kicker">Stay out of the way</p>
-    <h2>It watches. It does not ask for anything.</h2>
-    <p class="sub">No account anywhere but GitHub. The token lives in the keychain, and the app
-      talks to GitHub alone. A full review runs your own Claude Code, under your own sign-in.</p>
-    <div class="cards">
-      <article class="card">
-        <div class="ic"><svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor"><path d="M8 0 1 3v5c0 4 3 7 7 8 4-1 7-4 7-8V3L8 0Zm0 7.5a1.5 1.5 0 0 1 .75 2.8V12h-1.5v-1.7A1.5 1.5 0 0 1 8 7.5Z"/></svg></div>
-        <h4>The token stays in the keychain</h4>
-        <p>A classic personal access token with <code>repo</code> and <code>notifications</code>, kept in the keychain and sent to GitHub alone.</p>
-      </article>
-      <article class="card">
-        <div class="ic"><svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor"><path d="M8 1a7 7 0 1 1 0 14A7 7 0 0 1 8 1Zm.75 3h-1.5v4.6l3.1 1.85.75-1.25-2.35-1.4V4Z"/></svg></div>
-        <h4>The hourly budget, in plain sight</h4>
-        <p>Settings show what each refresh costs of GitHub's hourly allowance, and polling stops before it runs out.</p>
-      </article>
-      <article class="card">
-        <div class="ic"><svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor"><path d="M2 2h12v9H9.5L8 13l-1.5-2H2V2Zm2 2.5v1.5h8V4.5H4Zm0 3V9h5.5V7.5H4Z"/></svg></div>
-        <h4>Every request, written down</h4>
-        <p>Every call to GitHub and its answer, in Settings — so when something goes wrong, you see what GitHub actually said.</p>
-      </article>
-      <article class="card">
-        <div class="ic"><svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor"><path d="M4 1h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V3a2 2 0 0 1 2-2Zm4 11.5a1 1 0 1 0 0 2 1 1 0 0 0 0-2Z"/></svg></div>
-        <h4>Built for this Mac</h4>
-        <p>Native SwiftUI on macOS 26, using the system's own glass materials rather than reproducing them. No Electron, no Dock icon, no tray of background services.</p>
-      </article>
-    </div>
-  </div>
-</section>
-
-<!-- ============================ INSTALL ============================ -->
-<section class="band" id="install">
-  <div class="wrap">
-    <p class="kicker">Install</p>
-    <h2>Two lines and a consent.</h2>
-    <p class="sub">Homebrew asks you to trust a tap that is not its own before it will run
-      anything from it — the middle line is that consent, and it is needed once.</p>
-
-    <div class="install-grid">
+    <div class="hero-grid">
+      <h1>Review pull requests without a browser tab.</h1>
       <div>
-        <div class="term">
-          <div class="term-h"><span class="tl r"></span><span class="tl y"></span><span class="tl g"></span><span>zsh — githubmonitor</span></div>
-<pre><span class="p">$</span> brew tap sidler/tap
-<span class="p">$</span> brew trust --cask sidler/tap/githubmonitor
-<span class="p">$</span> brew install --cask githubmonitor
-<span class="c"># or take the zip from the latest release</span></pre>
+        <p class="lead">GitHub Monitor is a native Mac app for developers. It counts what is waiting on you in the menu bar, and opens each pull request in a window where you read, look things up, comment, approve and merge.</p>
+        <div class="actions">
+          <a class="btn" href="https://github.com/sidler/GitHubMonitor/releases/latest">Download for macOS</a>
+          <a href="#new">What 2.20 changes</a>
         </div>
-        <p class="note">The app has no Dock icon while it is only watching — look for it in the menu
-          bar. Opening the window gives it one, and closing the window takes it away again.</p>
-      </div>
-
-      <div>
-        <ul class="req">
-          <li><span class="tick">✓</span><span><b>macOS 26 or later.</b> The app uses the system's own glass materials rather than reproducing them.</span></li>
-          <li><span class="tick">✓</span><span><b>A classic personal access token.</b> Fine-grained tokens do not reliably cover the notifications API.</span></li>
-          <li><span class="tick">✓</span><span><b>Claude Code, for the full review.</b> Optional: the rest of the app does without it.</span></li>
-          <li><span class="tick">✓</span><span><b>Nothing else.</b> No server, no sign-up. MIT licensed, and the source is all there.</span></li>
-        </ul>
-        <div class="cta" style="justify-content:flex-start;margin-top:26px">
-          <a class="btn btn-primary" style="background:var(--ink);color:var(--paper);box-shadow:none" href="https://github.com/sidler/GitHubMonitor/releases/latest">Download the latest release</a>
-          <a class="btn" style="border-color:var(--line);color:var(--ink)" href="https://github.com/sidler/GitHubMonitor/blob/master/CHANGELOG.md">Changelog</a>
-        </div>
+        <div class="brew"><code id="brewcmd">brew install --cask sidler/tap/githubmonitor</code><button class="copy" id="copybtn" type="button">Copy</button></div>
+        <p class="fine">Version 2.20, for macOS 26 or later. Free, MIT licensed.</p>
       </div>
     </div>
+    <figure class="shot wide"><picture><source srcset="Docs/screenshots/dark/review.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/review.png" width="1400" height="880" fetchpriority="high" decoding="async" alt="A review in its own window. On the left the file tree, in the middle the patch with a warning from static analysis, a conversation and an unsent remark under their lines, on the right the pull request's details."></picture></figure>
+  </div>
+</div>
 
-    <h3 style="margin-top:64px;font-size:clamp(20px,2.4vw,25px)">Setting up the token</h3>
-    <div class="steps">
-      <div class="step">
-        <h4>Generate it</h4>
-        <p>At <a href="https://github.com/settings/tokens" style="color:var(--blue)">github.com/settings/tokens</a> → <em>Generate new token (classic)</em>, with an expiry you are comfortable with.</p>
+<section id="new">
+  <div class="wrap">
+    <div class="head">
+      <h2>What 2.20 changes about a review</h2>
+    </div>
+    <div class="diff">
+      <div class="diff-h"><span>How you review</span><span>2.19 to 2.20</span></div>
+      <ul>
+        <li class="d"><span>Check the branch out <b>to find out who calls this method</b></span></li>
+        <li class="a"><span><b>⌘-click the name</b> in the diff to see where it is defined and used</span></li>
+        <li class="d"><span>Read all 40 files again <b>after every push</b></span></li>
+        <li class="a"><span>Show <b>only what is new since your review</b>, or go commit by commit</span></li>
+        <li class="d"><span>Scroll through a job's log <b>for the one line that failed</b></span></li>
+        <li class="a"><span>Read errors and warnings <b>under the code they are about</b></span></li>
+        <li class="d"><span>Compare 60 lines <b>that somebody only moved</b></span></li>
+        <li class="a"><span>Moved blocks are <b>drawn fainter and say where they came from</b>; lock files start folded</span></li>
+        <li class="d"><span>Clone, fetch, check out, <b>find the line again in your editor</b></span></li>
+        <li class="a"><span>Press <b>⌃⌘E</b> and your editor opens that line, in a copy of the pull request</span></li>
+        <li class="d"><span>Refresh GitHub <b>to see whether the checks are green</b></span></li>
+        <li class="a"><span>Switch on <b>auto-merge</b>, and get a <b>notification</b> when a check fails or a review comes in</span></li>
+      </ul>
+      <div class="diff-f">These are six of 29 entries. <a href="https://github.com/sidler/GitHubMonitor/blob/master/CHANGELOG.md">Read the changelog</a></div>
+    </div>
+  </div>
+</section>
+
+<section id="diff">
+  <div class="wrap">
+    <div class="head">
+      <h2>The diff answers questions about the code</h2>
+      <p class="lead">Most of a review is spent finding out what is around the change. That now happens where you are reading.</p>
+    </div>
+
+    <div class="feat">
+      <div class="words">
+        <h3>Definitions and usages across the repository</h3>
+        <p>⌘-click a name, or press <kbd>⌃⌘J</kbd>. The app looks through every file of the pull request's commit in a clone it keeps for itself, and <kbd>⌘[</kbd> takes you back to where you were. It goes by the text of a line rather than a compiler, so there is nothing to build or index.</p>
       </div>
-      <div class="step">
-        <h4>Tick the scopes</h4>
-        <p><code>repo</code> for pull requests including private ones, <code>notifications</code> for the mention threads. Optional: <code>project</code> and <code>read:org</code> for the boards a ticket sits on and its column on each. <em>Settings → Account</em> says what each one buys and which are missing.</p>
+      <figure class="shot wide"><picture><source srcset="Docs/screenshots/dark/usages.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/usages.png" width="1400" height="880" loading="lazy" decoding="async" alt="The name matches looked up from a diff: under the patch a panel lists four definitions and the lines that use it, each with file and line number."></picture></figure>
+    </div>
+
+    <div class="feat">
+      <div class="words">
+        <h3>Who wrote each line, and which lines only moved</h3>
+        <p><kbd>⌥⌘B</kbd> puts author and age beside the code, for the old lines and the new ones. Click a name for the commit and the pull request it came with. A block that was taken out of one file and put into another is recognised, dimmed and linked to its other end.</p>
       </div>
-      <div class="step">
-        <h4>Paste it in</h4>
-        <p>Under <em>Settings → Account</em>. It goes straight to the keychain. When it expires the menu bar icon says so.</p>
+      <figure class="shot wide"><picture><source srcset="Docs/screenshots/dark/blame.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/blame.png" width="1400" height="1041" loading="lazy" decoding="async" alt="A diff with a column of authors and ages beside the lines. A method at the end is marked as moved from another file."></picture></figure>
+    </div>
+
+    <div class="side">
+      <div class="txt">
+        <h3>One column or two</h3>
+        <p>Side by side pairs two lines only when they are recognisably the same line, and marks the words that differ. Changes that are only indentation can be hidden.</p>
+      </div>
+      <figure class="shot crop" style="--x:305;--y:112;--w:740;--h:474"><picture><source srcset="Docs/screenshots/dark/side-by-side.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/side-by-side.png" width="1400" height="880" loading="lazy" decoding="async" alt="The same patch in two columns with the changed words marked."></picture></figure>
+    </div>
+  </div>
+</section>
+
+<section id="review">
+  <div class="wrap">
+    <div class="head">
+      <h2>Everything you write goes out as one review</h2>
+      <p class="lead">Remarks stay with you until you send them, so the author hears from you once. They survive quitting the app, and come along when somebody pushes in the meantime.</p>
+    </div>
+
+    <div class="side">
+      <div class="txt">
+        <h3>Say what kind of remark it is</h3>
+        <p>Pick a conventional comment label and say whether it blocks. Drag down the gutter to cover several lines, and turn them into a suggestion the author can commit with one click.</p>
+      </div>
+      <figure class="shot"><picture><source srcset="Docs/screenshots/dark/remark.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/remark.png" width="650" height="180" loading="lazy" decoding="async" alt="The box a remark is written in, with a row of conventional comment labels, markdown buttons and a preview switch."></picture></figure>
+    </div>
+
+    <div class="side rev">
+      <div class="txt">
+        <h3>The whole conversation on one page</h3>
+        <p>Reviews, comments and every thread on the diff, grouped by file and one click from their line. Reply, resolve, react, and check what you have not sent yet before you send it.</p>
+      </div>
+      <figure class="shot crop" style="--x:305;--y:112;--w:760;--h:600"><picture><source srcset="Docs/screenshots/dark/conversation.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/conversation.png" width="1400" height="880" loading="lazy" decoding="async" alt="The conversation page with reviews, comments with reactions, the threads on the diff and one remark not sent yet."></picture></figure>
+    </div>
+
+    <dl class="facts">
+      <div><dt>Approvals are tied to a commit</dt><dd>If somebody pushed while you were reading, the approval is refused. You never approve code you have not seen.</dd></div>
+      <div><dt>Merging says what is in the way</dt><dd>A conflict, a failing check or a missing review is named. Update the branch, switch from draft to ready or arm auto-merge from the same menu.</dd></div>
+      <div><dt>Failed checks explain themselves</dt><dd>See what went wrong, open the log, and run the failed GitHub Actions jobs again.</dd></div>
+      <div><dt>Several reviews at once</dt><dd>Each pull request has its own window or tab. Any link opens with ⌘O, even if it is in none of your lists.</dd></div>
+      <div><dt>The whole repository, too</dt><dd>Browse and search every file of the commit, not only the ones that changed.</dd></div>
+      <div><dt>Your files stand out</dt><dd>The tree marks what CODEOWNERS gives to you or your team, and shows how many lines you have read.</dd></div>
+    </dl>
+  </div>
+</section>
+
+<section id="fullreview">
+  <div class="wrap">
+    <div class="head">
+      <h2>Let Claude Code read it first</h2>
+      <p class="lead"><em>Full review</em> checks the pull request out in the app's own clone and has your Claude Code read it with the whole repository open: the callers, the tests, your <code>CLAUDE.md</code>, and the ticket the change is meant to resolve.</p>
+    </div>
+    <div class="side narrow">
+      <div class="txt">
+        <h3>You get drafts, and you decide</h3>
+        <p>What it finds appears as unsent remarks on the lines they are about. Edit them, delete them, or send them with your own. Nothing reaches GitHub before that.</p>
+        <p>It knows what has already been said in the review, repeats none of it, and tells you which open points the code now answers. It can read files and nothing else, so no code from the pull request runs on your Mac.</p>
+        <p>Afterwards you see which files it read, how long it took and what it cost.</p>
+      </div>
+      <figure class="shot"><picture><source srcset="Docs/screenshots/dark/fullreview-run.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/fullreview-run.png" width="366" height="263" loading="lazy" decoding="async" alt="What a full review did: cloning, fetching, checking out and reading, each with its time, then four remarks, two notes and the cost."></picture></figure>
+    </div>
+    <div class="side rev">
+      <div class="txt">
+        <h3>In your words</h3>
+        <p>What to look for, how much to say and in which language is a text you can edit, with an addition for each repository. <em>Analyse</em> reads your last 150 reviews and writes down how you review, so the drafts sound like you.</p>
+      </div>
+      <figure class="shot crop" style="--W:1060;--x:272;--y:300;--w:730;--h:400"><picture><source srcset="Docs/screenshots/dark/fullreview.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/fullreview.png" width="1060" height="1000" loading="lazy" decoding="async" alt="The settings for the full review: the folder of the clones, the brief and the voice."></picture></figure>
+    </div>
+  </div>
+</section>
+
+<section id="lists">
+  <div class="wrap">
+    <div class="head">
+      <h2>Your queue, from searches you already know</h2>
+      <p class="lead">A list is a title and one or more GitHub searches, such as <code>is:open review-requested:@me</code>. Put it in the window, the popover, the menu bar, or all three.</p>
+    </div>
+
+    <div class="feat">
+      <div class="words">
+        <h3>A row tells you whether to open it</h3>
+        <p>Checks, review decision, conflicts, size and how long it has been waiting for you. Sort by size to clear the small ones first, or right-click to put one off until tomorrow, next week or the next push.</p>
+      </div>
+      <figure class="shot wide"><picture><source srcset="Docs/screenshots/dark/window.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/window.png" width="1320" height="840" loading="lazy" decoding="async" alt="The main window: lists in the sidebar, pull requests with their checks, reviews and size, and the details of the selected one."></picture></figure>
+    </div>
+
+    <div class="side narrow">
+      <div class="txt">
+        <h3>The short version is in the menu bar</h3>
+        <p>Counts for the lists you choose, unread mentions, and a popover with the rows behind them. There is no Dock icon while the app is only watching.</p>
+        <p>Notifications are off until you switch them on, list by list: new review requests and mentions, reviews and failed checks on your own pull requests.</p>
+      </div>
+      <figure class="shot"><picture><source srcset="Docs/screenshots/dark/menubar.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/menubar.png" width="406" height="587" loading="lazy" decoding="async" alt="The counts in the menu bar and the popover under them."></picture></figure>
+    </div>
+
+    <div class="pair">
+      <div>
+        <h3>Issues with their boards and sub-issues</h3>
+        <p>Move a ticket to another column, see how far an epic has got, comment, assign and close.</p>
+        <figure class="shot"><picture><source srcset="Docs/screenshots/dark/subissues.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/subissues.png" width="400" height="600" loading="lazy" decoding="async" alt="An issue with its board, its column and eleven sub-issues, six of them done."></picture></figure>
+      </div>
+      <div>
+        <h3>How long reviews really take</h3>
+        <p>Workload, trends per repository and your own numbers: how fast you answer, who waits for you, what stands open.</p>
+        <figure class="shot"><picture><source srcset="Docs/screenshots/dark/trends.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/trends.png" width="1320" height="840" loading="lazy" decoding="async" alt="My Trends: pull requests opened over time and who comments on them."></picture></figure>
+        <figure class="shot"><picture><source srcset="Docs/screenshots/dark/workload.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/workload.png" width="1320" height="840" loading="lazy" decoding="async" alt="Workload: open pull requests per author, with a bar in each row."></picture></figure>
       </div>
     </div>
   </div>
 </section>
 
-<!-- ============================ CLOSING ============================ -->
-<section class="closing">
+<div class="tint" id="keys">
   <div class="wrap">
-    <h2>Put the counts where you can see them.</h2>
-    <p class="sub">Free, open source, and it asks for nothing but a token. Bring your own Claude
-      Code and it will read the repository before you do.</p>
-    <div class="cta">
-      <a class="btn btn-primary" href="https://github.com/sidler/GitHubMonitor/releases/latest">Download for macOS</a>
-      <a class="btn btn-ghost" href="https://github.com/sidler/GitHubMonitor">Read the source</a>
+    <div class="head">
+      <h2>Keep your hands on the keyboard</h2>
     </div>
-    <div class="brewline" style="margin-top:26px">
-      <span class="mut">$</span><span>brew install --cask sidler/tap/githubmonitor</span>
+    <div class="keys">
+      <table>
+        <tr><th scope="row"><kbd>⇧⌘O</kbd></th><td>Open a file by a few letters of its name</td></tr>
+        <tr><th scope="row"><kbd>⌥↓</kbd> <kbd>⌥↑</kbd></th><td>Next and previous change</td></tr>
+        <tr><th scope="row"><kbd>⌃⌘↓</kbd></th><td>Next open conversation</td></tr>
+        <tr><th scope="row"><kbd>⌃⌘→</kbd></th><td>Next file you have not viewed</td></tr>
+        <tr><th scope="row"><kbd>⌃⌘V</kbd></th><td>Mark as viewed and go on</td></tr>
+        <tr><th scope="row"><kbd>⌃⌘J</kbd></th><td>Definition and usages</td></tr>
+        <tr><th scope="row"><kbd>⌘[</kbd> <kbd>⌘]</kbd></th><td>Back to where you jumped from, and forward</td></tr>
+        <tr><th scope="row"><kbd>⌃⌘B</kbd></th><td>Who last changed this line</td></tr>
+        <tr><th scope="row"><kbd>⌥⌘B</kbd></th><td>Authors beside every line</td></tr>
+        <tr><th scope="row"><kbd>⌃⌘E</kbd></th><td>Open the line in your editor</td></tr>
+        <tr><th scope="row"><kbd>⌘F</kbd></th><td>Search the whole diff, comments included</td></tr>
+      </table>
+      <figure class="shot crop" style="--x:305;--y:112;--w:760;--h:384"><picture><source srcset="Docs/screenshots/dark/quickopen.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/quickopen.png" width="1400" height="880" loading="lazy" decoding="async" alt="A field over the diff with the letters sess typed, and the matching files under it."></picture></figure>
     </div>
+  </div>
+</div>
+
+<section id="install">
+  <div class="wrap">
+    <div class="head"><h2>Install it</h2></div>
+    <div class="install">
+      <div>
+        <h3>With Homebrew</h3>
+        <pre style="margin-top:14px">brew tap sidler/tap
+brew trust --cask sidler/tap/githubmonitor
+brew install --cask githubmonitor</pre>
+        <p class="fine">The second line is your consent to a tap that is not Homebrew's own, needed once. Or take the signed and notarised zip from the <a href="https://github.com/sidler/GitHubMonitor/releases/latest">latest release</a>.</p>
+        <p class="fine">You need macOS 26 or later. Claude Code is only needed for the full review.</p>
+      </div>
+      <div>
+        <h3>Then give it a token</h3>
+        <ol>
+          <li>Create a classic token at <a href="https://github.com/settings/tokens">github.com/settings/tokens</a>. Fine-grained tokens do not reliably cover notifications.</li>
+          <li>Tick <code>repo</code> and <code>notifications</code>. Add <code>project</code> and <code>read:org</code> if you want boards and team ownership.</li>
+          <li>Paste it under <em>Settings → Account</em>.</li>
+        </ol>
+      </div>
+    </div>
+    <dl class="facts">
+      <div><dt>Your token stays on your Mac</dt><dd>It is kept in the keychain and sent to GitHub alone. There is no server and no account.</dd></div>
+      <div><dt>You can see what it asks</dt><dd>Settings list every request with GitHub's answer, and what a refresh costs of your hourly limit.</dd></div>
+      <div><dt>Native, with the source open</dt><dd>SwiftUI and AppKit, no Electron. <a href="https://github.com/sidler/GitHubMonitor">Read the code</a> or <a href="https://github.com/sidler/GitHubMonitor/issues">open an issue</a>.</dd></div>
+    </dl>
   </div>
 </section>
 
 </main>
 
 <footer>
-  <div class="wrap foot">
-    <a class="brand" href="#top">
-      <svg viewBox="0 0 640 640" aria-hidden="true"><rect width="640" height="640" rx="140" fill="#fff"/><path fill="#070a11" d="M319.6 91.4C193.3 91.4 91.4 194.6 91.4 320.9c0 99.1 63 181.2 147.7 212 12 4.4 23.7-3.6 23.7-15.6v-35.7c-6.3 2.7-14.3 4.4-21.4 4.4-29.4 0-46.9-16-59.4-46-4.9-12-10.3-19.1-20.6-20.6-5.3-.4-7.1-2.7-7.1-5.4 0-5.3 8.8-9.4 17.8-9.4 13 0 24.2 8 35.7 24.6 8.9 13 18.3 18.7 29.5 18.7s18.3-4 28.6-14.3c7.5-7.6 13.4-14.3 18.7-18.7-59-7.1-100.4-49.5-100.4-104.4 0-22.3 8-46.4 21.4-62.6-5.8-14.7-4.8-46 1.8-58.8 17.8-2.3 42 7.1 56.2 20.1 17-5.3 34.9-8 56.8-8s39.7 2.7 55.8 7.6c13.9-12.6 38.4-21.9 56.3-19.7 6.3 12 7.1 43.3 1.3 58.4 14.3 17 21.9 39.7 21.9 63 0 54.9-41.6 96.4-101.3 104 15.1 9.9 25.4 31.3 25.4 55.9v46.4c0 13.4 11.2 21 24.6 15.6 80.8-30.9 144.1-111.6 144.1-211.6 0-126.3-102.7-229.4-229-229.4z"/></svg>
-      GitHub Monitor
-    </a>
-    <nav>
+  <div class="wrap">
+    <nav aria-label="Project">
       <a href="https://github.com/sidler/GitHubMonitor">Repository</a>
       <a href="https://github.com/sidler/GitHubMonitor/releases">Releases</a>
       <a href="https://github.com/sidler/GitHubMonitor/blob/master/CHANGELOG.md">Changelog</a>
       <a href="https://github.com/sidler/GitHubMonitor/issues">Issues</a>
       <a href="https://github.com/sidler/GitHubMonitor/blob/master/LICENSE">MIT licence</a>
     </nav>
-    <p class="legal">Not affiliated with GitHub, Inc. Screenshots show the app's own sample data, so none of them show real work.</p>
+    <p>Not affiliated with GitHub, Inc. The screenshots show the app's own sample data.</p>
   </div>
 </footer>
 
 <script>
 (function () {
-  'use strict';
-  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-  /* ---------- sticky nav ---------- */
-  // The bar takes its colours from the theme, so there is nothing to
-  // invert halfway down the page any more — only the backdrop to turn on.
-  var nav = document.getElementById('nav');
-  var onScroll = function () {
-    nav.classList.toggle('stuck', window.scrollY > 24);
-  };
-  onScroll();
-  window.addEventListener('scroll', onScroll, { passive: true });
-
-  /* ---------- copy button ---------- */
   var btn = document.getElementById('copybtn');
   btn.addEventListener('click', function () {
-    var text = document.getElementById('brewcmd').textContent;
-    var done = function () {
-      btn.textContent = 'Copied';
-      btn.classList.add('done');
-      setTimeout(function () { btn.textContent = 'Copy'; btn.classList.remove('done'); }, 1800);
+    var say = function (word) {
+      btn.textContent = word;
+      setTimeout(function () { btn.textContent = 'Copy'; }, 1800);
     };
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(done, done);
-    } else {
-      var ta = document.createElement('textarea');
-      ta.value = text; document.body.appendChild(ta); ta.select();
-      try { document.execCommand('copy'); } catch (e) {}
-      document.body.removeChild(ta); done();
-    }
+    if (!navigator.clipboard) return say('Select it');
+    navigator.clipboard.writeText(document.getElementById('brewcmd').textContent)
+      .then(function () { say('Copied'); }, function () { say('Select it'); });
   });
-
-  /* ---------- the screenshots, one after another ---------- */
-  var stage = document.getElementById('stage');
-  var shots = Array.prototype.slice.call(document.querySelectorAll('#shots picture'));
-
-  /* one caption per screenshot, in the order they stand in the markup */
-  var scenes = [
-    { d: 4200, head: 'The counts live in the menu bar.',          tail: 'Reviews requested, your own pull requests, unread mentions — and the popover under them.' },
-    { d: 4600, head: 'The window gives the full lists.',          tail: 'A row answers at a glance; the pane beside it gives the branch, the files and the checks.' },
-    { d: 5000, head: 'A review opens in its own window.',         tail: 'Several at once as tabs, with the file tree, the patch and the details beside it.' },
-    { d: 4800, head: 'Everything said, on one page.',             tail: 'The review, the plain comments, every conversation on the diff — and what you have not sent.' },
-    { d: 4600, head: 'Remarks carry a conventional label.',       tail: 'Pick the label, write the markdown with the buttons — the draft is kept until you send the review.' },
-    { d: 5400, head: 'A full review, before yours.',              tail: 'Claude Code reads the pull request with the whole repository open, and says what it did, how long it took and what it cost.' },
-    { d: 4400, head: 'Charts for what stands open, and for how you review.', tail: 'Workload, Trends and My Trends.' }
-  ];
-  var caption = document.getElementById('caption');
-  var dotsBox = document.getElementById('dots');
-  var playBtn = document.getElementById('playbtn');
-  var i = 0, timer = null, paused = false, visible = true;
-
-  scenes.forEach(function (s, n) {
-    var b = document.createElement('button');
-    b.type = 'button';
-    b.setAttribute('role', 'tab');
-    b.setAttribute('aria-label', 'Screenshot ' + (n + 1) + ': ' + s.head);
-    b.addEventListener('click', function () { show(n); if (!paused) schedule(); });
-    dotsBox.appendChild(b);
-  });
-  var dots = dotsBox.querySelectorAll('button');
-
-  function show(n) {
-    i = (n + scenes.length) % scenes.length;
-    for (var k = 0; k < shots.length; k++) {
-      shots[k].classList.toggle('on', k === i);
-      // a shot that is not on screen is not read out either
-      if (k === i) { shots[k].removeAttribute('aria-hidden'); }
-      else { shots[k].setAttribute('aria-hidden', 'true'); }
-    }
-    caption.innerHTML = '<b>' + scenes[i].head + '</b> ' + scenes[i].tail;
-    for (var m = 0; m < dots.length; m++) {
-      dots[m].setAttribute('aria-current', m === i ? 'true' : 'false');
-    }
-  }
-
-  function schedule() {
-    clearTimeout(timer);
-    if (reduce || paused || !visible) return;
-    timer = setTimeout(function () { show(i + 1); schedule(); }, scenes[i].d);
-  }
-
-  playBtn.addEventListener('click', function () {
-    paused = !paused;
-    playBtn.textContent = paused ? '▶' : '❚❚';
-    playBtn.setAttribute('aria-label', paused ? 'Play the slideshow' : 'Pause the slideshow');
-    if (paused) { clearTimeout(timer); } else { schedule(); }
-  });
-
-  if ('IntersectionObserver' in window) {
-    new IntersectionObserver(function (entries) {
-      visible = entries[0].isIntersecting;
-      if (visible) { schedule(); } else { clearTimeout(timer); }
-    }, { threshold: 0.2 }).observe(stage);
-  }
-
-  show(0);
-  if (reduce) { paused = true; playBtn.textContent = '▶'; } else { schedule(); }
-
-  /* ---------- reveal on scroll ---------- */
-  var targets = document.querySelectorAll('.frow, .fullrow, .cards > .card, .install-grid, .steps > .step, .band > .wrap > h2, .band > .wrap > .sub');
-  if ('IntersectionObserver' in window && !reduce) {
-    var io = new IntersectionObserver(function (entries) {
-      entries.forEach(function (e) {
-        if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); }
-      });
-    }, { rootMargin: '0px 0px -8% 0px', threshold: 0.08 });
-    for (var j = 0; j < targets.length; j++) { targets[j].classList.add('rv'); io.observe(targets[j]); }
-  }
 })();
 </script>
 </body>
