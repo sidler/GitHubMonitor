@@ -258,8 +258,12 @@ struct DiffOverlay: View {
             guard let here, here.line != nil else { return NSSound.beep() }
             askLastChange(of: here)
         case .openInEditor:
-            guard let here else { return NSSound.beep() }
-            edit(here)
+            // Just opened, with nothing pointed at yet: the first file.
+            let first = files.first { !$0.isConversation && !isFolded($0) }.map {
+                DiffLanding(path: $0.path, line: DiffJumps.firstChange(of: $0))
+            }
+            guard let landing = here ?? first else { return NSSound.beep() }
+            edit(landing)
         }
     }
 

@@ -80,7 +80,7 @@ struct DiffOverlayTests {
     }
 
     private func draw(
-        _ overlay: some View, _ name: String, after jump: DiffJump? = nil
+        _ overlay: some View, after jump: DiffJump? = nil
     ) async throws -> NSBitmapImageRep {
         let view = NSHostingView(rootView: overlay)
         let window = NSWindow(
@@ -101,16 +101,17 @@ struct DiffOverlayTests {
         view.layoutSubtreeIfNeeded()
         let picture = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
         view.cacheDisplay(in: view.bounds, to: picture)
-        LOOK(picture, name)
         return picture
     }
 
     private func overlay(
         _ state: AppState, _ controller: RefreshController, _ item: PullRequestItem, _ opened: OpenedDiff,
-        layout: DiffLayout, editor: String? = nil
+        layout: DiffLayout,
+        editor: @escaping (String, Int, @escaping @Sendable (RepositoryClones.Stage) async -> Void) async -> String?
+            = { _, _, _ in nil }
     ) -> DiffOverlay {
         let around = DiffSurroundings(
-            state: state, controller: controller, item: item, opened: opened, openInEditor: { _, _, _ in editor }
+            state: state, controller: controller, item: item, opened: opened, openInEditor: editor
         )
         return DiffOverlay(
             files: around.changes?.files ?? opened.files, pullRequest: opened.url, pullRequestID: "P1",
@@ -124,9 +125,14 @@ struct DiffOverlayTests {
     func everything(layout: DiffLayout) async throws {
         let (state, controller, item, opened) = try state()
         let picture = try await draw(
-            overlay(state, controller, item, opened, layout: layout), "\(layout)"
+            overlay(state, controller, item, opened, layout: layout)
         )
         #expect(picture.pixelsWide > 0)
+    }
+
+    @MainActor
+    private final class Asked {
+        var paths: [String] = []
     }
 
     @Test("With the keys that open something over it or under it", arguments: [
@@ -134,10 +140,16 @@ struct DiffOverlayTests {
     ])
     func jumps(jump: DiffJump) async throws {
         let (state, controller, item, opened) = try state()
-        _ = try await draw(
-            overlay(state, controller, item, opened, layout: .unified, editor: "There is no checkout."),
-            jump.rawValue, after: jump
-        )
+        let asked = Asked()
+        let review = overlay(state, controller, item, opened, layout: .unified) { path, _, progress in
+            asked.paths.append(path)
+            await progress(.fetching)
+            return "There is no checkout."
+        }
+        let before = try await draw(review)
+        let after = try await draw(review, after: jump)
+        #expect(after.tiffRepresentation != before.tiffRepresentation)
+        #expect(asked.paths == (jump == .openInEditor ? ["Sources/Billing/Invoice.swift"] : []))
     }
 
     @Test("A comment with reactions")
@@ -156,7 +168,7 @@ struct DiffOverlayTests {
             ))
             .padding()
             .frame(width: 300, height: 120)
-        _ = try await draw(view, "reactions")
+        #expect(try await draw(view).pixelsWide > 0)
     }
 
     @Test("One commit of it, which is read only where it is not the newest")
@@ -172,14 +184,7 @@ struct DiffOverlayTests {
         #expect(around.isPast)
         #expect(around.base == "one")
         #expect(around.annotations == nil)
-        _ = try await draw(
-            overlay(state, controller, item, opened, layout: .unified), "commit"
-        )
+        let picture = try await draw(overlay(state, controller, item, opened, layout: .unified))
+        #expect(picture.pixelsWide > 0)
     }
-}
-
-func LOOK(_ picture: NSBitmapImageRep, _ name: String) {
-    let data = picture.representation(using: .jpeg, properties: [.compressionFactor: 0.6])!.base64EncodedString()
-    var rest = Substring(data), n = 0
-    while !rest.isEmpty { print("LOOK \(name) \(n) \(rest.prefix(3000))"); rest = rest.dropFirst(3000); n += 1 }
 }
