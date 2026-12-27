@@ -33,13 +33,42 @@ final class DiffPointer: ObservableObject {
 
     func moved(to line: Line, at point: CGPoint) {
         under = (line, point)
+        aim(with: NSEvent.modifierFlags)
         if let parked, parked == NSEvent.mouseLocation { return }
         parked = nil
         landing = line.landing
     }
 
     func left(_ landing: DiffLanding) {
-        if under?.line.landing == landing { under = nil }
+        guard under?.line.landing == landing else { return }
+        under = nil
+        aim(with: NSEvent.modifierFlags)
+    }
+
+    /// Whether a click now would look a name up.
+    private(set) var isAiming = false
+
+    /// Shows the hand while Command is held over a name, as over a link.
+    func aim(with keys: NSEvent.ModifierFlags) {
+        let aims = Self.isCommand(keys) && name != nil
+        defer { isAiming = aims }
+        if aims {
+            NSCursor.pointingHand.set()
+            // And once more after the event: the code is selectable text,
+            // which answers the same movement with its own cursor.
+            DispatchQueue.main.async { [weak self] in
+                MainActor.assumeIsolated {
+                    if self?.isAiming == true { NSCursor.pointingHand.set() }
+                }
+            }
+        } else if isAiming {
+            (under == nil ? NSCursor.arrow : .iBeam).set()
+        }
+    }
+
+    /// Command and nothing with it.
+    private static func isCommand(_ keys: NSEvent.ModifierFlags) -> Bool {
+        keys.intersection([.command, .option, .control, .shift]) == .command
     }
 
     /// A jump arrived.
@@ -87,26 +116,29 @@ final class DiffPointer: ObservableObject {
         return line.source.distance(from: line.source.startIndex, to: index)
     }
 
-    /// Listens for Command-clicks on a name, and for scrolling.
+    /// Listens for Command and clicks with it on a name, and for scrolling.
     ///
     /// By the window's events rather than by a gesture: the code is
     /// selectable text, which keeps the clicks on it for itself.
     func listen(_ click: @escaping @MainActor (_ name: String, _ from: DiffLanding) -> Void) {
         guard monitor == nil else { return }
         monitor = NSEvent.addLocalMonitorForEvents(
-            matching: [.leftMouseDown, .scrollWheel]
+            matching: [.leftMouseDown, .scrollWheel, .flagsChanged]
         ) { [weak self] event in
-            let isScroll = event.type == .scrollWheel
-            let isCommand = event.modifierFlags
-                .intersection([.command, .option, .control, .shift]) == .command
+            let kind = event.type
+            let keys = event.modifierFlags
             let taken = MainActor.assumeIsolated { () -> Bool in
                 guard let self, let under = self.under else { return false }
-                if isScroll {
+                if kind == .flagsChanged {
+                    self.aim(with: keys)
+                    return false
+                }
+                if kind == .scrollWheel {
                     // The reader is moving on their own again.
                     self.parked = nil
                     return false
                 }
-                guard isCommand, let name = self.name else { return false }
+                guard Self.isCommand(keys), let name = self.name else { return false }
                 click(name, under.line.landing)
                 return true
             }
@@ -118,6 +150,7 @@ final class DiffPointer: ObservableObject {
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
         under = nil
+        aim(with: [])
     }
 }
 

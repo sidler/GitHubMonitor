@@ -37,7 +37,8 @@ What changed in each released version. The app shows this file itself, under
   on.
 - **From change to change, and back** — ⌥↓ and ⌥↑ step through the changes of a
   diff, ⌘[ and ⌘] go back to where a jump started and forward again.
-- **Definition and usages** — ⌘-click a name in a diff, or ⌃⌘J, and see where
+- **Definition and usages** — ⌘-click a name in a diff, where the pointer
+  turns into a hand, or press ⌃⌘J, and see where
   it is declared and used in the whole repository.
 - **Open a file quickly** — ⇧⌘O finds one by a few letters of its name.
 - **Open in your editor** — ⌃⌘E opens the line under the pointer, in a copy of the

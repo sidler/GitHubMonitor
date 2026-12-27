@@ -41,6 +41,19 @@ struct DiffPointerTests {
         #expect(DiffPointer.character(at: .zero, in: line("")) == nil)
     }
 
+    @Test("The hand shows over a name while Command alone is held")
+    func aims() {
+        let pointer = DiffPointer()
+        pointer.moved(to: line("total = 3"), at: CGPoint(x: advance * 1.5, y: 7))
+        pointer.aim(with: .command)
+        #expect(pointer.isAiming)
+        pointer.aim(with: [.command, .shift])
+        #expect(!pointer.isAiming)
+        pointer.moved(to: line("total = 3"), at: CGPoint(x: advance * 6.5, y: 7))
+        pointer.aim(with: .command)
+        #expect(!pointer.isAiming)
+    }
+
     @Test("A jump holds its place while the mouse rests")
     func parked() {
         let pointer = DiffPointer()
