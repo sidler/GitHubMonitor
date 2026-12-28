@@ -393,6 +393,36 @@ public final class Settings {
         Changelog.unseen(shipped: Changelog.shipped, seen: seenChangelogVersion)
     }
 
+    /// Whether to ask GitHub once a day for a newer release of this app.
+    public var checksForUpdates: Bool {
+        didSet { store.set(checksForUpdates, forKey: Key.checksForUpdates) }
+    }
+
+    /// When GitHub last answered that, and what it said. Both kept, so that
+    /// starting the app again neither asks again nor forgets the answer.
+    public var lastUpdateCheck: Date? {
+        didSet { store.set(lastUpdateCheck, forKey: Key.lastUpdateCheck) }
+    }
+
+    public var latestVersion: String? {
+        didSet { store.set(latestVersion, forKey: Key.latestVersion) }
+    }
+
+    /// The version not to be pointed at any more. The one after it is.
+    public var skippedVersion: String? {
+        didSet { store.set(skippedVersion, forKey: Key.skippedVersion) }
+    }
+
+    /// The version to update to, or nothing.
+    public func availableUpdate(running: String? = AppVersion.running) -> String? {
+        guard
+            checksForUpdates, let latestVersion, let running,
+            latestVersion != skippedVersion,
+            AppVersion.isNewer(latestVersion, than: running)
+        else { return nil }
+        return latestVersion
+    }
+
     /// What the mentions are called and which icon they wear.
     ///
     /// They are not a saved list -- they come from the notifications API
@@ -563,6 +593,10 @@ public final class Settings {
         commenterScope =
             (store.string(forKey: Key.commenterScope).flatMap(CommenterScope.init(rawValue:))) ?? .mine
         seenChangelogVersion = store.string(forKey: Key.seenChangelogVersion)
+        checksForUpdates = store.object(forKey: Key.checksForUpdates) as? Bool ?? true
+        lastUpdateCheck = store.object(forKey: Key.lastUpdateCheck) as? Date
+        latestVersion = store.string(forKey: Key.latestVersion)
+        skippedVersion = store.string(forKey: Key.skippedVersion)
 
         // Drafts used to be one switch for the whole app and are a property
         // of a list now. Hand the old value to the lists that can hold
@@ -696,5 +730,9 @@ public final class Settings {
         static let trendsIncludeBots = "trendsIncludeBots"
         static let commenterScope = "commenterScope"
         static let seenChangelogVersion = "seenChangelogVersion"
+        static let checksForUpdates = "checksForUpdates"
+        static let lastUpdateCheck = "lastUpdateCheck"
+        static let latestVersion = "latestVersion"
+        static let skippedVersion = "skippedVersion"
     }
 }

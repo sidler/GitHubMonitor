@@ -556,6 +556,15 @@ private struct GeneralSettingsView: View {
                     .foregroundStyle(.secondary)
             }
 
+            Section("Updates") {
+                Toggle("Check for updates", isOn: $settings.checksForUpdates)
+                    .toggleStyle(.switch)
+
+                Text("Asks GitHub once a day for the latest release of this app, without your token. A newer one is mentioned in the menu bar panel; nothing is downloaded or installed.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
             Section("Startup") {
                 Toggle("Launch at login", isOn: loginItemBinding)
                     .toggleStyle(.switch)
