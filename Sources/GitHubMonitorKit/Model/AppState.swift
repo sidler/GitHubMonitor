@@ -1168,11 +1168,13 @@ public final class AppState {
         reviewDrafts["pr-482"] = SampleData.reviewDraft()
         // The sample has no account, so nothing would fetch the pictures
         // in a body and both of them would come out as links -- which is
-        // only half of what there is to look at. A plain session reaches
-        // the public one and is refused the other, which is the pair.
+        // only half of what there is to look at. One is drawn here and a
+        // plain session is refused the other, which is the pair.
         BodyImageCache.shared.fetch = { url in
-            try await URLSession.shared.data(from: url).0
+            if let drawn = SampleAvatars.picture(at: url) { return drawn }
+            return try await URLSession.shared.data(from: url).0
         }
+        AvatarCache.shared.keepSampleAvatars()
         // The picker reads this, and the sample has no service to read it
         // from -- without it the one control in the pane that writes
         // anything could not be looked at before it shipped.
@@ -1200,7 +1202,7 @@ public final class AppState {
             NotificationItem(
                 id: "n1", title: "Can you take a look at the migration order?",
                 repository: "octo/server",
-                avatarURL: URL(string: "https://avatars.githubusercontent.com/u/9919?v=4"),
+                avatarURL: SampleData.avatar(6),
                 reason: .mention,
                 updatedAt: .now.addingTimeInterval(-1800),
                 subjectType: "Issue",
@@ -1210,7 +1212,7 @@ public final class AppState {
             NotificationItem(
                 id: "n2", title: "Release 8.2 checklist",
                 repository: "octo/toolkit",
-                avatarURL: URL(string: "https://avatars.githubusercontent.com/u/6154722?v=4"),
+                avatarURL: SampleData.avatar(7),
                 reason: .teamMention,
                 updatedAt: .now.addingTimeInterval(-7200),
                 subjectType: "Issue", latestCommentAPIURL: nil,
@@ -1430,7 +1432,7 @@ public final class AppState {
             CommentPreview(
                 author: CommentAuthor(
                     login: "mira",
-                    avatarURL: URL(string: "https://avatars.githubusercontent.com/u/1?v=4")
+                    avatarURL: SampleData.avatar(1)
                 ),
                 body: """
             @avery I think the migration for the session table has to run **before**

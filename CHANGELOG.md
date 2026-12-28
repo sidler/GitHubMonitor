@@ -3,6 +3,10 @@
 What changed in each released version. The app shows this file itself, under
 *GitHub Monitor → What's New*.
 
+## Unreleased
+
+- **A new icon** — a branch and a tick.
+
 ## 2.20.0
 
 - **Discard a review** — everything written and not sent goes with one press
