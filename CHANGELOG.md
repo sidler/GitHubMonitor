@@ -3,6 +3,13 @@
 What changed in each released version. The app shows this file itself, under
 *GitHub Monitor → What's New*.
 
+## Unreleased
+
+- **Says when there is an update** — once a day the app looks for a newer
+  release and mentions it in the menu bar panel, with the release page and the
+  Homebrew command. A version can be skipped, and the check switched off under
+  Settings → General.
+
 ## 2.20.1
 
 - **A new icon** — a branch and a tick.

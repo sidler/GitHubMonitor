@@ -64,7 +64,8 @@ public enum GitHubError: Error, LocalizedError, Equatable {
 /// A value type rather than an actor: it holds nothing mutable, and an actor
 /// boundary would force every JSON payload to be Sendable for no benefit.
 public struct GitHubClient: Sendable {
-    private let token: String
+    /// Nil for what anybody may ask, which then goes out unsigned.
+    private let token: String?
     private let session: URLSession
     /// Told about every request and what came back, so a run of gateway
     /// errors can be looked at rather than guessed at. Set by whoever
@@ -77,7 +78,7 @@ public struct GitHubClient: Sendable {
     private let retryDelays: [Duration]
 
     public init(
-        token: String,
+        token: String?,
         session: URLSession = .shared,
         watch: (@Sendable (RequestRecord) -> Void)? = nil,
         retryDelays: [Duration] = GitHubClient.defaultRetryDelays
@@ -282,7 +283,9 @@ public struct GitHubClient: Sendable {
         _ request: URLRequest, delegate: (any URLSessionTaskDelegate)? = nil
     ) async throws -> (Data, HTTPURLResponse) {
         var request = request
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        if let token {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
         // Only where the caller has not said what it wants. A picture is
         // not JSON, and saying so to the host that serves it costs
         // nothing where it is ignored.

@@ -356,6 +356,10 @@ source=Notarized Developer ID
 
 The app has no Dock icon; look for its icon in the menu bar.
 
+When a newer release is out, the popover says so, with the release page and the
+Homebrew command to copy. It installs nothing itself. Homebrew can be a little
+behind the release: if `brew upgrade` finds nothing yet, try again later.
+
 ## Requirements
 
 - macOS 26 or later — the app uses the system's own glass materials rather than
@@ -495,7 +499,9 @@ The whole sequence is written down as a skill, in
 
 The app talks to `api.github.com` and `avatars.githubusercontent.com`, and a
 full review clones and fetches from `github.com`. If you run a firewall such as
-Little Snitch, allow those hosts for GitHubMonitor. A full review and the voice
+Little Snitch, allow those hosts for GitHubMonitor. Once a day it asks
+`api.github.com` for the latest release of the app itself, without your token;
+*Settings → General* switches that off. A full review and the voice
 analysis start Claude Code, which makes its own connections to Anthropic under
 your own account.
 
@@ -553,6 +559,7 @@ file and read back, with a confirmation naming what an import would replace.
 | Sidebar | Whether to hide the repository row when a list covers only one |
 | Refresh interval | How often to poll, with what the last refresh cost |
 | GitHub's hourly budget | What is left of each allowance, and when it resets |
+| Check for updates | Ask GitHub once a day for the latest release of this app, and mention a newer one in the popover. On unless switched off. |
 | Launch at login | Register the app as a login item. The entry points at the app's current location, so moving it afterwards breaks it. |
 
 **Full review**

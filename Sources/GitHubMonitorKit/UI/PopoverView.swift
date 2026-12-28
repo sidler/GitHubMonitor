@@ -1,3 +1,4 @@
+import AppKit
 import Combine
 import SwiftUI
 
@@ -20,6 +21,11 @@ struct PopoverView: View {
 
             if let version = state.settings.unseenChangelogVersion {
                 changelogRow(version)
+                Divider()
+            }
+
+            if let version = state.settings.availableUpdate() {
+                updateRow(version)
                 Divider()
             }
 
@@ -77,6 +83,31 @@ struct PopoverView: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
         .help("What changed in this version")
+    }
+
+    /// That there is a newer version, and the ways to get it. Here and
+    /// nowhere louder: it is worth a glance, not an interruption.
+    private func updateRow(_ version: String) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: "arrow.down.circle")
+            Text("Version \(version) is available")
+            Spacer(minLength: 0)
+            Menu("Update") {
+                Button("Open Release Page") {
+                    NSWorkspace.shared.open(AppVersion.releasePage(for: version))
+                }
+                Button("Copy Homebrew Command") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(AppVersion.homebrewCommand, forType: .string)
+                }
+                Divider()
+                Button("Skip This Version") { state.settings.skippedVersion = version }
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
     }
 
     // MARK: - Sections

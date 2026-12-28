@@ -541,7 +541,7 @@ public final class RefreshController {
     /// A hop to the main actor per request, which is nothing beside the
     /// request itself, and it means the client stays as it was: it knows
     /// nothing about the app's state, only that somebody wants telling.
-    private func watching() -> @Sendable (RequestRecord) -> Void {
+    func watching() -> @Sendable (RequestRecord) -> Void {
         { [state] record in
             Task { @MainActor in state.requests.add(record) }
         }
