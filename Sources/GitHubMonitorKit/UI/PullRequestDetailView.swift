@@ -734,7 +734,7 @@ struct PullRequestDetailView: View {
                             } else {
                                 AvatarView(url: reviewer.avatarURL, size: 22)
                             }
-                            Text(reviewer.name).lineLimit(1)
+                            Text(reviewer.name).lineLimit(1).help(reviewer.name)
                             if reviewer.isCodeOwner { ownerMark(reviewer) }
                             Spacer(minLength: 4)
                             askAgain(reviewer)
