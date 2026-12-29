@@ -389,6 +389,24 @@ public enum SampleData {
     /// The commit the sample's own review was given on.
     static let reviewedAt482 = "7b20e4d8a9c0b1d2e3f405162738495a6b7c8d9e"
 
+    static func mergeRequirements() -> MergeRequirements {
+        MergeRequirements(
+            verdict: .conflicting, decision: .reviewRequired, approvalsNeeded: 1, needsCodeOwners: true,
+            checks: [
+                .init(name: "unit tests", standing: .passed),
+                .init(name: "static analysis", standing: .passed),
+                .init(name: "migrations", standing: .missing),
+            ],
+            owners: CodeOwnerCoverage(
+                missing: [.init(
+                    owners: ["@octo/sessions"],
+                    files: ["src/Session/SessionHandler.php", "src/Session/migrations.yml"]
+                )],
+                people: ["arun"]
+            )
+        )
+    }
+
     static func reviewFacts() -> ReviewFacts {
         ReviewFacts(
             commit: headOf482, base: baseOf482,
@@ -581,7 +599,9 @@ public enum SampleData {
                 CheckRun(name: "static analysis", status: .success),
             ],
             reviewers: [
-                ReviewerStatus(name: "arun", avatarURL: avatar(2), state: .pending, isTeam: false),
+                ReviewerStatus(
+                    name: "arun", avatarURL: avatar(2), state: .pending, isTeam: false, isCodeOwner: true
+                ),
                 // One review GitHub set aside, so the way back from a
                 // dismissed one has somewhere to be drawn.
                 ReviewerStatus(name: "dara", avatarURL: avatar(3), state: .dismissed, isTeam: false),

@@ -63,7 +63,11 @@ public struct TokenScopes: Equatable, Sendable {
         // Standing on its own, not as a continuation of the line above:
         // the settings screen lists these one per row, each with its own
         // tick, and a sentence beginning "and" read as a fragment there.
-        ("read:org", "name the column it is in on those boards, and mark the files your teams own"),
+        (
+            "read:org",
+            "name the column it is in on those boards, mark the files your teams own, "
+                + "and see who is in a team of code owners"
+        ),
         (
             "project",
             "move an issue to another column from its pane. GitHub's project scope "

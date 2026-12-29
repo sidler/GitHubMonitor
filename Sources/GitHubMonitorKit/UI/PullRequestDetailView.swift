@@ -6,6 +6,8 @@ struct PullRequestDetailView: View {
     let detail: DetailState?
     /// Fetched separately from the rest, so it arrives on its own schedule.
     let files: ChangedFilesState?
+    /// Apart as well: an account may not be allowed to read the rules.
+    var requirements: MergeRequirementsState?
     let reload: () -> Void
     let close: () -> Void
     /// Opens one file's diff over the window. The pane cannot do it itself:
@@ -81,6 +83,7 @@ struct PullRequestDetailView: View {
                         if surround == .pane { changedFiles }
                         checks(detail)
                         reviewers(detail)
+                        hurdles(detail)
                     case .failed(let message):
                         VStack(alignment: .leading, spacing: 8) {
                             Label(message, systemImage: "exclamationmark.triangle")
@@ -639,8 +642,80 @@ struct PullRequestDetailView: View {
         return parts.joined(separator: " · ")
     }
 
+    // MARK: - What a merge still needs
+
+    /// What stands between this pull request and its base branch, named one
+    /// by one: whose review, which check.
+    @ViewBuilder
+    private func hurdles(_ detail: PullRequestDetail) -> some View {
+        if item.state == .open, let requirements {
+            paneSection {
+                switch requirements {
+                case .loading:
+                    HStack(spacing: 6) {
+                        ProgressView().controlSize(.small)
+                        Text("Reading what the branch requires\u{2026}").foregroundStyle(.secondary)
+                    }
+                    .font(.caption)
+                case .failed(let message):
+                    Label(message, systemImage: "exclamationmark.triangle")
+                        .font(.caption)
+                        .foregroundStyle(Ink.orange)
+                case .loaded(let requirements):
+                    let hurdles = MergeHurdle.all(for: requirements, isDraft: item.isDraft, detail: detail)
+                    if hurdles.isEmpty {
+                        nothingMissing(requirements.verdict)
+                    } else {
+                        VStack(alignment: .leading, spacing: 7) {
+                            ForEach(hurdles) { HurdleRow(hurdle: $0) }
+                        }
+                    }
+                }
+            } header: {
+                sectionTitle("Before it can merge")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func nothingMissing(_ verdict: MergeRequirements.Verdict) -> some View {
+        if verdict == .unknown {
+            Text("GitHub is still working out whether it can merge.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+        } else {
+            Label("Nothing is missing.", systemImage: "checkmark.circle.fill")
+                .font(.callout)
+                .foregroundStyle(Ink.green)
+        }
+    }
+
+    private var ownerCoverage: CodeOwnerCoverage? {
+        guard case .loaded(let requirements) = requirements else { return nil }
+        return requirements.owners
+    }
+
+    /// The mark of a code owner, with the figure the file tree puts on the
+    /// files that are the reader's own.
+    private func ownerMark(_ reviewer: ReviewerStatus) -> some View {
+        HStack(spacing: 3) {
+            Image(systemName: "person.fill")
+            Text("Code owner")
+        }
+        .font(.caption2)
+        .foregroundStyle(Ink.teal)
+        .fixedSize()
+        .accessibilityElement(children: .combine)
+        .help(
+            reviewer.state == .pending
+                ? "Looks after files changed here, and has not reviewed yet"
+                : "Looks after files changed here"
+        )
+    }
+
     @ViewBuilder
     private func reviewers(_ detail: PullRequestDetail) -> some View {
+        let unreadTeams = ownerCoverage?.unreadTeams ?? []
         paneSection {
             if detail.reviewers.isEmpty {
                 Text("Nobody has been asked to review yet.")
@@ -648,7 +723,9 @@ struct PullRequestDetailView: View {
                     .foregroundStyle(.secondary)
             } else {
                 VStack(alignment: .leading, spacing: 7) {
-                    ForEach(detail.reviewers) { reviewer in
+                    ForEach(
+                        ReviewerStatus.marking(detail.reviewers, owners: ownerCoverage?.people ?? [])
+                    ) { reviewer in
                         HStack(spacing: 7) {
                             if reviewer.isTeam {
                                 Image(systemName: "person.2.fill")
@@ -657,7 +734,8 @@ struct PullRequestDetailView: View {
                             } else {
                                 AvatarView(url: reviewer.avatarURL, size: 22)
                             }
-                            Text(reviewer.name).lineLimit(1)
+                            Text(reviewer.name).lineLimit(1).help(reviewer.name)
+                            if reviewer.isCodeOwner { ownerMark(reviewer) }
                             Spacer(minLength: 4)
                             askAgain(reviewer)
                             Image(systemName: reviewer.state.symbolName)
@@ -668,6 +746,16 @@ struct PullRequestDetailView: View {
                         .font(.callout)
                     }
                 }
+            }
+
+            if !unreadTeams.isEmpty {
+                Text(
+                    "GitHub did not say who is in \(unreadTeams.joined(separator: ", ")), so its "
+                        + "members may be missing the code owner mark. The token needs read:org for that."
+                )
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             }
 
             // Under the list, where the name it is about has just
@@ -763,6 +851,47 @@ struct PullRequestDetailView: View {
     // already drifted: this one stayed on the system's own green, which
     // is too light to read at this size.
     private func tint(for state: ReviewState) -> Color { state.tint }
+}
+
+/// One thing a merge still needs.
+private struct HurdleRow: View {
+    let hurdle: MergeHurdle
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 7) {
+            Image(systemName: symbol)
+                .foregroundStyle(tint)
+                .frame(width: 16)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(hurdle.text)
+                    .font(.callout)
+                if let note = hurdle.note {
+                    Text(note)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var symbol: String {
+        switch hurdle.kind {
+        case .refused: "xmark.circle.fill"
+        case .waiting: "clock.circle"
+        case .unclear: "questionmark.circle"
+        }
+    }
+
+    private var tint: Color {
+        switch hurdle.kind {
+        case .refused: Ink.red
+        case .waiting: Ink.orange
+        case .unclear: Ink.gray
+        }
+    }
 }
 
 /// View-local state without `@State`: its macro implementation ships only

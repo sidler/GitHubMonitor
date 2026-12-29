@@ -319,6 +319,8 @@ public final class AppState {
     public var issueDetails: [String: IssueDetailState] = [:]
     /// Detail payloads, fetched per pull request when its pane is opened.
     public var pullRequestDetails: [String: DetailState] = [:]
+    /// What each still needs before it can merge, read beside its detail.
+    public var mergeRequirements: [String: MergeRequirementsState] = [:]
     /// The files each opened pull request touches. Kept beside the detail
     /// rather than inside it: it is a second request, to a different API,
     /// and one arriving should not wait on the other.
@@ -1139,6 +1141,7 @@ public final class AppState {
         listIssues[SavedList.Seed.issues] = SampleData.issues()
 
         pullRequestDetails["pr-482"] = .loaded(SampleData.detail())
+        mergeRequirements["pr-482"] = .loaded(SampleData.mergeRequirements())
         // Both ends of the family: the epic with children under it, and
         // the far commoner case of an issue that is somebody's sub-task.
         issueDetails["i-615"] = .loaded(SampleData.epicDetail())

@@ -5,8 +5,12 @@ What changed in each released version. The app shows this file itself, under
 
 ## Unreleased
 
-- **Who wrote a line costs no API budget** — read from the app's own clone with
-  `git blame`. The first time in a repository waits for the clone.
+- **Code owners among the reviewers** — marked, and first among those whose
+  review is still missing.
+- **What a merge still needs** — missing code owners and approvals, required
+  checks and open conversations, named one by one.
+- **Blame from local git** — who wrote a line is read from the app's own clone
+  and no longer counts against GitHub's limits.
 
 ## 2.21.0
 

@@ -79,6 +79,7 @@ public enum PullRequestDetailQuery {
           }
           reviewRequests(first: 25) {
             nodes {
+              asCodeOwner
               requestedReviewer {
                 ... on User { login avatarUrl }
                 ... on Team { name }
@@ -264,6 +265,7 @@ public enum PullRequestDetailQuery {
             let nodes = requests["nodes"] as? [[String: Any]]
         {
             for request in nodes {
+                let isOwner = request["asCodeOwner"] as? Bool ?? false
                 guard let reviewer = request["requestedReviewer"] as? [String: Any] else { continue }
                 let status: ReviewerStatus
                 if let login = reviewer["login"] as? String {
@@ -271,16 +273,23 @@ public enum PullRequestDetailQuery {
                         name: login,
                         avatarURL: (reviewer["avatarUrl"] as? String).flatMap(URL.init(string:)),
                         state: .pending,
-                        isTeam: false
+                        isTeam: false,
+                        isCodeOwner: isOwner
                     )
                 } else if let team = reviewer["name"] as? String {
-                    status = ReviewerStatus(name: team, avatarURL: nil, state: .pending, isTeam: true)
+                    status = ReviewerStatus(
+                        name: team, avatarURL: nil, state: .pending, isTeam: true, isCodeOwner: isOwner
+                    )
                 } else {
                     continue
                 }
                 // Someone who already reviewed and was asked again appears in
                 // both lists; the review they left is the more useful state.
-                if seen.insert(status.id).inserted { result.append(status) }
+                if seen.insert(status.id).inserted {
+                    result.append(status)
+                } else if isOwner, let index = result.firstIndex(where: { $0.id == status.id }) {
+                    result[index].isCodeOwner = true
+                }
             }
         }
 

@@ -706,6 +706,7 @@ public final class MainWindowController: NSObject, NSWindowDelegate, NSToolbarDe
             item: item,
             detail: state.pullRequestDetails[item.id],
             files: state.changedFiles[item.id],
+            requirements: state.mergeRequirements[item.id],
             reload: { [controller] in controller.reloadDetail(for: item.id) },
             // Shuts the strip rather than the window. There is no close
             // button on it -- the header's own control is the way -- but
@@ -1058,6 +1059,7 @@ public final class MainWindowController: NSObject, NSWindowDelegate, NSToolbarDe
             // overlay is rebuilt rather than mutated.
             _ = state.reviewDrafts
             _ = state.pullRequestDetails
+            _ = state.mergeRequirements
             _ = state.issueDetails
             _ = state.notificationThreads
             // The workload chart's pane follows a bar rather than a row, and
