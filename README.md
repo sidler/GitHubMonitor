@@ -148,8 +148,9 @@ started. ⇧⌘O opens a file by a few letters of its name.
 declared and used in every file of the commit. It goes by the look of a line
 rather than by a compiler, so two methods of one name are two answers. ⌃⌘B says
 who last changed the line under the pointer and with which pull request, ⌥⌘B
-says so beside every line, and
-⌃⌘E opens it in your editor, in a copy of the pull request the app keeps at
+says so beside every line.
+Both ask git in the app's own clone rather than GitHub's API, so the first time
+in a repository waits for the clone. ⌃⌘E opens it in your editor, in a copy of the pull request the app keeps at
 its commit until it is closed. A copy you have changed something in is neither
 moved nor removed. Under *Settings → General* you choose the editor and, if you
 would rather land in your own checkouts, the folder they are in.
@@ -499,7 +500,8 @@ changelog for approval first, and publishes nothing without it.
 ### Network access
 
 The app talks to `api.github.com` and `avatars.githubusercontent.com`, and a
-full review clones and fetches from `github.com`. If you run a firewall such as
+full review, a file opened in your editor and who wrote a line clone and fetch
+from `github.com`. If you run a firewall such as
 Little Snitch, allow those hosts for GitHubMonitor. Once a day it asks
 `api.github.com` for the latest release of the app itself, without your token;
 *Settings → General* switches that off. A full review and the voice
@@ -568,7 +570,7 @@ file and read back, with a confirmation naming what an import would replace.
 
 | Setting | Effect |
 |---|---|
-| Where the clones live | The folder the app clones each repository into, once, and checks every pull request out of at its own commit. Empty means `~/Library/Application Support/GitHubMonitor/Repos`. Cloning and fetching use the app's own token. |
+| Where the clones live | The folder the app clones each repository into, once, and checks every pull request out of at its own commit. Empty means `~/Library/Application Support/GitHubMonitor/Repos`. Who wrote each line of a diff is read from the same clone. Cloning and fetching use the app's own token. |
 | The brief | What Claude Code is asked for: what to look for, how much to say, which language. Empty means the default. |
 | Per repository | What to add to the brief in one repository. |
 | Your voice | How you review, learned from your last 150 reviews that say something, across every repository: tone, focus, a few of your own sentences. Added after the brief, which wins where they disagree. *Analyse* sends those reviews to Claude Code in full, private repositories and code included; it runs only when you press it. Empty means the brief alone is used. |

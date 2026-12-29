@@ -3,6 +3,11 @@
 What changed in each released version. The app shows this file itself, under
 *GitHub Monitor → What's New*.
 
+## Unreleased
+
+- **Who wrote a line costs no API budget** — read from the app's own clone with
+  `git blame`. The first time in a repository waits for the clone.
+
 ## 2.21.0
 
 - **Says when there is an update** — once a day, or at once under Settings →
