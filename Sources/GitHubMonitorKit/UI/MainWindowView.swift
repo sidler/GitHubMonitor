@@ -1156,6 +1156,7 @@ struct InspectorColumn: View {
                 item: item,
                 detail: state.pullRequestDetails[item.id],
                 files: state.changedFiles[item.id],
+                requirements: state.mergeRequirements[item.id],
                 reload: { controller.reloadDetail(for: item.id) },
                 close: { controller.closeInspector() },
                 openDiff: { file in

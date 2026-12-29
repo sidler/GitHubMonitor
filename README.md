@@ -99,7 +99,8 @@ to the rows whose title holds what you type.
 **A detail pane** for the selected row: branch and merge state, the change
 counts, the description rendered as Markdown — folded away by default, so the
 rest is not pushed off the pane — every changed file, every check with its
-result, and each reviewer with where they stand. Markdown includes tables,
+result, each reviewer with where they stand, and what is still missing for a
+merge. Markdown includes tables,
 task lists, code fences with syntax highlighting, and quotes.
 
 **The diff, in a window of its own.** A double-click on a row — or the button
@@ -275,6 +276,13 @@ than greyed out: a conflict, checks that have not passed, a review that was
 asked for and is missing. The menu beside it turns auto-merge on and off,
 updates the branch from its base, and switches between draft and ready — each
 offered only where GitHub says you may.
+
+**What a merge still needs** stands in the pane one by one: the code owner whose
+review is missing and for which files, how many approvals are short, the
+required checks that failed, are running or have not reported, conversations
+that have to be resolved. Read from the branch's protection and its rulesets;
+what could not be read is said as well. Reviewers who are code owners of a
+changed file are marked as such.
 
 **Checks that failed.** Each opens its log on GitHub and unfolds to what it
 reported, file and line where it named them. The failed jobs of GitHub Actions
@@ -519,7 +527,8 @@ reliably cover the notifications API.
    - `notifications` — read notification threads and mark them read
    - `project` *(optional)* — name the boards a ticket sits on and move it to
      another column; `read:project` is enough to only read them
-   - `read:org` *(optional)* — name the column a ticket is in on those boards
+   - `read:org` *(optional)* — name the column a ticket is in on those boards,
+     and see who is in a team that CODEOWNERS names
 4. Copy the token and paste it into the app under *Settings → Account*
 
 > **Note on `repo`:** this scope grants read **and write** access to all your

@@ -15,6 +15,8 @@ public final class RefreshController {
     private var timer: Task<Void, Never>?
     /// The state the checks were in when their annotations were read.
     var annotatedChecks: [String: ChecksStatus] = [:]
+    /// The row each pull request's merge requirements were read for.
+    var requirementsReadFor: [String: PullRequestItem] = [:]
     private var inFlight: Task<Void, Never>?
     /// The trends load, kept so a change of repository or resolution can
     /// call off the one still running.
@@ -640,6 +642,8 @@ public final class RefreshController {
         linksInFlight = []
         state.notificationThreads = [:]
         state.pullRequestDetails = [:]
+        state.mergeRequirements = [:]
+        requirementsReadFor = [:]
         state.issueDetails = [:]
         state.changedFiles = [:]
         // Whole files are an account's source code, as much as a patch is.
@@ -849,6 +853,7 @@ public final class RefreshController {
             guard !Task.isCancelled else { return }
             forgetWhatMovedOn()
             rereadAnnotations()
+            rereadOpenDetails()
             tidyEditorTrees()
             state.listUnread = fetched.unread
             state.listFailures = fetched.failures
@@ -867,6 +872,10 @@ public final class RefreshController {
             state.pullRequestDetails = state.pullRequestDetails.filter {
                 livePullRequests.contains($0.key)
             }
+            state.mergeRequirements = state.mergeRequirements.filter {
+                livePullRequests.contains($0.key)
+            }
+            requirementsReadFor = requirementsReadFor.filter { livePullRequests.contains($0.key) }
             state.changedFiles = state.changedFiles.filter { livePullRequests.contains($0.key) }
             state.viewedFiles = state.viewedFiles.filter { livePullRequests.contains($0.key) }
             state.reviewThreads = state.reviewThreads.filter {
@@ -1656,6 +1665,7 @@ public final class RefreshController {
         for id in moved {
             state.detailCommits[id] = nil
             state.pullRequestDetails[id] = nil
+            state.mergeRequirements[id] = nil
             state.changedFiles[id] = nil
             state.viewedFiles[id] = nil
             state.reviewThreads[id] = nil
@@ -1670,6 +1680,7 @@ public final class RefreshController {
     public func reloadDetail(for id: String) {
         state.detailCommits[id] = nil
         state.pullRequestDetails[id] = nil
+        state.mergeRequirements[id] = nil
         state.changedFiles[id] = nil
         state.viewedFiles[id] = nil
         state.reviewThreads[id] = nil
@@ -1710,6 +1721,7 @@ public final class RefreshController {
         }
 
         loadFilesIfNeeded(for: id)
+        loadMergeRequirements(for: id)
     }
 
     /// The files a pull request touches, fetched beside its detail.
@@ -2962,7 +2974,8 @@ public final class RefreshController {
 
     /// Reads a pull request's detail without taking the old one away first,
     /// so the pane changes where something changed and stays where it is.
-    private func readDetailAgain(for id: String) async {
+    func readDetailAgain(for id: String) async {
+        loadMergeRequirements(for: id)
         guard let service, let detail = try? await service.pullRequestDetail(id: id),
             !Task.isCancelled, state.pullRequest(withID: id) != nil
         else { return }

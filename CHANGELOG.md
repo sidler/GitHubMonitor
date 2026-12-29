@@ -3,6 +3,14 @@
 What changed in each released version. The app shows this file itself, under
 *GitHub Monitor → What's New*.
 
+## Unreleased
+
+- **Code owners among the reviewers** — marked, and first among those whose
+  review is still missing.
+- **What a merge still needs** — the pane names it one by one: missing code
+  owners and approvals, required checks that failed, are running or have not
+  reported, open conversations.
+
 ## 2.21.0
 
 - **Says when there is an update** — once a day, or at once under Settings →

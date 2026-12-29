@@ -111,8 +111,13 @@ public struct ReviewerStatus: Identifiable, Hashable, Sendable {
     public let avatarURL: URL?
     public let state: ReviewState
     public let isTeam: Bool
+    /// Whether they answer for one of the files, by CODEOWNERS.
+    public var isCodeOwner: Bool
 
-    public init(name: String, avatarURL: URL?, state: ReviewState, isTeam: Bool) {
+    public init(
+        name: String, avatarURL: URL?, state: ReviewState, isTeam: Bool, isCodeOwner: Bool = false
+    ) {
+        self.isCodeOwner = isCodeOwner
         self.name = name
         self.avatarURL = avatarURL
         self.state = state
@@ -124,12 +129,28 @@ public struct ReviewerStatus: Identifiable, Hashable, Sendable {
     /// Shared, so a list assembled here and one assembled from a fetch are
     /// in the same order -- otherwise the reviewers would visibly reshuffle
     /// the moment the fetch came back.
+    ///
+    /// Code owners before the others in the same state: theirs is the
+    /// review a merge is more likely to hang on.
     public static func ordered(_ reviewers: [ReviewerStatus]) -> [ReviewerStatus] {
         reviewers.sorted { lhs, rhs in
-            lhs.state == rhs.state
-                ? lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
-                : priority(lhs.state) < priority(rhs.state)
+            if lhs.state != rhs.state { return priority(lhs.state) < priority(rhs.state) }
+            if lhs.isCodeOwner != rhs.isCodeOwner { return lhs.isCodeOwner }
+            return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
         }
+    }
+
+    /// The same reviewers with the owners among them marked. GitHub marks
+    /// only those it is still waiting for.
+    public static func marking(
+        _ reviewers: [ReviewerStatus], owners people: Set<String>
+    ) -> [ReviewerStatus] {
+        ordered(reviewers.map { reviewer in
+            guard !reviewer.isTeam, people.contains(reviewer.name.lowercased()) else { return reviewer }
+            var marked = reviewer
+            marked.isCodeOwner = true
+            return marked
+        })
     }
 
     static func priority(_ state: ReviewState) -> Int {
@@ -265,7 +286,10 @@ public struct PullRequestDetail: Hashable, Sendable {
             $0.isTeam || $0.name.caseInsensitiveCompare(login) != .orderedSame
         }
         let approved = ReviewerStatus(
-            name: login, avatarURL: avatarURL, state: .approved, isTeam: false
+            name: login, avatarURL: avatarURL, state: .approved, isTeam: false,
+            isCodeOwner: reviewers.contains {
+                !$0.isTeam && $0.isCodeOwner && $0.name.caseInsensitiveCompare(login) == .orderedSame
+            }
         )
         var counted = self
         counted.reviewers = ReviewerStatus.ordered(others + [approved])

@@ -148,6 +148,36 @@ public struct GitHubService: Sendable {
         return try PullRequestDetailQuery.detail(from: payload)
     }
 
+    /// What a pull request still needs before its base branch takes it.
+    /// Without `files`, whose review is missing cannot be worked out.
+    public func mergeRequirements(id: String, files: [ChangedFile]?) async throws -> MergeRequirements {
+        let answer = try await client.graphQLAnswer(MergeRequirementsQuery.document, variables: ["id": id])
+        var found = try MergeRequirementsQuery.requirements(from: answer)
+        guard let owners = ReviewFactsQuery.base(from: answer.data).owners else { return found }
+        guard let files else {
+            if found.needsCodeOwners {
+                found.gaps.append("The changed files could not be read, so neither could their code owners.")
+            }
+            return found
+        }
+
+        let paths = files.map(\.path)
+        let teams = owners.teams(of: paths)
+        var members: [String: CodeOwnerCoverage.Team] = [:]
+        // Left empty where the token may not ask. The coverage then says
+        // which teams it knows nothing of.
+        if !teams.isEmpty, let answer = try? await client.graphQLAnswer(
+            MergeRequirementsQuery.teamsDocument(count: teams.count),
+            variables: MergeRequirementsQuery.teamVariables(teams)
+        ) {
+            members = MergeRequirementsQuery.teams(from: answer.data, asked: teams)
+        }
+        found.owners = CodeOwnerCoverage(
+            owners: owners, paths: paths, approvers: found.approvers, teams: members
+        )
+        return found
+    }
+
     /// Unread notification threads.
     ///
     /// GitHub asks clients to send back the previous `Last-Modified` value; a
