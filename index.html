@@ -23,9 +23,6 @@
   color-scheme:light dark;
   --paper:#fff; --paper-2:#f3f5f8; --ink:#14181f; --ink-2:#4b5563; --line:#d5dae1;
   --link:#0a5cc7;
-  --add:#e6f6e9; --add-strong:#b5e5bf; --add-ink:#116329;
-  --del:#fdebe9; --del-strong:#f8c6c1; --del-ink:#a40e26;
-  --hunk:#e8f0fb; --hunk-ink:#44597a;
   --btn:#14181f; --btn-ink:#fff;
   --shot-line:rgba(20,24,31,.5); --shot-shadow:rgba(20,24,31,.16);
   --sans:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,Helvetica,Arial,sans-serif;
@@ -37,9 +34,6 @@
   :root{
     --paper:#0d1117; --paper-2:#151b24; --ink:#eef2f7; --ink-2:#a3aebd; --line:#2c3543;
     --link:#74b1ff;
-    --add:#12291b; --add-strong:#1d5130; --add-ink:#6fdd8b;
-    --del:#30171b; --del-strong:#6b2529; --del-ink:#ff9d95;
-    --hunk:#17243a; --hunk-ink:#9db4d8;
     --btn:#eef2f7; --btn-ink:#0d1117;
     --shot-line:rgba(255,255,255,.55); --shot-shadow:rgba(0,0,0,.6);
   }
@@ -97,21 +91,6 @@ section{padding-top:clamp(84px,11vw,152px)}
 .head{display:grid;gap:20px}
 .head+*{margin-top:clamp(36px,4.5vw,60px)}
 
-/* the change, as a diff */
-.diff{border:1px solid var(--line);border-radius:12px;overflow:hidden;font-size:clamp(15px,1.5vw,18px);line-height:1.45}
-.diff-h{display:flex;justify-content:space-between;gap:16px;padding:12px 18px;font:600 15px var(--sans);border-bottom:1px solid var(--line)}
-.diff-h span:last-child{font-weight:500;color:var(--ink-2);white-space:nowrap}
-.diff ul{list-style:none;padding:0}
-.diff li{display:grid;grid-template-columns:44px 1fr;padding:9px 18px 9px 0;color:var(--ink)}
-.diff li::before{text-align:center;font-family:var(--mono)}
-.diff .d{background:var(--del)} .diff .d::before{content:"\2212" / "Before";color:var(--del-ink)}
-.diff .a{background:var(--add)} .diff .a::before{content:"+" / "Now";color:var(--add-ink)}
-.diff .d+.a{margin-bottom:0}
-.diff .a+.d{border-top:1px solid var(--paper)}
-.diff b{font-weight:600;border-radius:4px;padding:1px 3px;margin-inline:-3px;background:var(--add-strong);box-decoration-break:clone;-webkit-box-decoration-break:clone}
-.diff .d b{background:var(--del-strong)}
-.diff-f{padding:12px 18px;background:var(--hunk);color:var(--hunk-ink);font-size:15px}
-.diff-f a{color:inherit}
 
 /* one feature: picture over the column, words under it */
 .feat{margin-top:clamp(56px,7vw,96px)}
@@ -157,7 +136,6 @@ footer p{margin-top:16px;font-size:14.5px}
 }
 @media (max-width:600px){
   .facts{grid-template-columns:1fr}
-  .diff li{grid-template-columns:32px 1fr;padding-right:12px}
   /* a window 1400 points wide says nothing at 350: show its middle, and
      let a finger move it */
   .wide{overflow-x:auto;margin-inline:calc(-1*var(--pad));padding:2px var(--pad) 30px;scrollbar-width:none}
@@ -190,7 +168,7 @@ footer p{margin-top:16px;font-size:14.5px}
         <p class="lead">GitHub Monitor is a native Mac app for developers. It counts what is waiting on you in the menu bar, and opens each pull request in a window where you read, look things up, comment, approve and merge.</p>
         <div class="actions">
           <a class="btn" href="https://github.com/sidler/GitHubMonitor/releases/latest">Download for macOS</a>
-          <a href="#new">What 2.20 changes</a>
+          <a href="https://github.com/sidler/GitHubMonitor/releases/latest">See what is new</a>
         </div>
         <div class="brew"><code id="brewcmd">brew install --cask sidler/tap/githubmonitor</code><button class="copy" id="copybtn" type="button">Copy</button></div>
         <p class="fine">Version 2.22, for macOS 26 or later. Free, MIT licensed.</p>
@@ -199,32 +177,6 @@ footer p{margin-top:16px;font-size:14.5px}
     <figure class="shot wide"><picture><source srcset="Docs/screenshots/dark/review.png" media="(prefers-color-scheme: dark)"><img src="Docs/screenshots/light/review.png" width="1400" height="880" fetchpriority="high" decoding="async" alt="A review in its own window. On the left the file tree, in the middle the patch with a warning from static analysis, a conversation and an unsent remark under their lines, on the right the pull request's details."></picture></figure>
   </div>
 </div>
-
-<section id="new">
-  <div class="wrap">
-    <div class="head">
-      <h2>What 2.20 changes about a review</h2>
-    </div>
-    <div class="diff">
-      <div class="diff-h"><span>How you review</span><span>2.19 to 2.20</span></div>
-      <ul>
-        <li class="d"><span>Check the branch out <b>to find out who calls this method</b></span></li>
-        <li class="a"><span><b>⌘-click the name</b> in the diff to see where it is defined and used</span></li>
-        <li class="d"><span>Read all 40 files again <b>after every push</b></span></li>
-        <li class="a"><span>Show <b>only what is new since your review</b>, or go commit by commit</span></li>
-        <li class="d"><span>Scroll through a job's log <b>for the one line that failed</b></span></li>
-        <li class="a"><span>Read errors and warnings <b>under the code they are about</b></span></li>
-        <li class="d"><span>Compare 60 lines <b>that somebody only moved</b></span></li>
-        <li class="a"><span>Moved blocks are <b>drawn fainter and say where they came from</b>; lock files start folded</span></li>
-        <li class="d"><span>Clone, fetch, check out, <b>find the line again in your editor</b></span></li>
-        <li class="a"><span>Press <b>⌃⌘E</b> and your editor opens that line, in a copy of the pull request</span></li>
-        <li class="d"><span>Refresh GitHub <b>to see whether the checks are green</b></span></li>
-        <li class="a"><span>Switch on <b>auto-merge</b>, and get a <b>notification</b> when a check fails or a review comes in</span></li>
-      </ul>
-      <div class="diff-f">These are six of 29 entries. <a href="https://github.com/sidler/GitHubMonitor/blob/master/CHANGELOG.md">Read the changelog</a></div>
-    </div>
-  </div>
-</section>
 
 <section id="diff">
   <div class="wrap">

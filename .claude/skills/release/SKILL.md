@@ -128,11 +128,6 @@ nothing further to deploy. That is before the download exists, so go on to
 the build straight after the merge. If the release then stalls, tell the user
 that the page is ahead of it and offer to put the line back.
 
-The section below it, `id="new"`, says what that release changes about a
-review, and the link to it and its heading name the version as well. It
-belongs to 2.20: rewrite it when a release has as much to say, and
-otherwise leave it, version and all.
-
 ### 2. Move the changelog
 
 Rename the `## Unreleased` heading to `## <version>`, keeping it above the
