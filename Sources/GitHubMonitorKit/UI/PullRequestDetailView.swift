@@ -59,7 +59,6 @@ struct PullRequestDetailView: View {
                         linkedItems
                         branches(detail)
                         changes(detail)
-                        hurdles(detail)
                         description(detail)
                         // What was said about the pull request as a
                         // whole, as against about a line of it: the pane
@@ -84,6 +83,7 @@ struct PullRequestDetailView: View {
                         if surround == .pane { changedFiles }
                         checks(detail)
                         reviewers(detail)
+                        hurdles(detail)
                     case .failed(let message):
                         VStack(alignment: .leading, spacing: 8) {
                             Label(message, systemImage: "exclamationmark.triangle")
