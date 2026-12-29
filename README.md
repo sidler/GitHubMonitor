@@ -559,7 +559,7 @@ file and read back, with a confirmation naming what an import would replace.
 | Sidebar | Whether to hide the repository row when a list covers only one |
 | Refresh interval | How often to poll, with what the last refresh cost |
 | GitHub's hourly budget | What is left of each allowance, and when it resets |
-| Check for updates | Ask GitHub once a day for the latest release of this app, and mention a newer one in the popover. On unless switched off. |
+| Check for updates | Ask GitHub once a day for the latest release of this app, and mention a newer one in the popover. On unless switched off. *Check Now* asks at once and says what came of it. |
 | Launch at login | Register the app as a login item. The entry points at the app's current location, so moving it afterwards breaks it. |
 
 **Full review**

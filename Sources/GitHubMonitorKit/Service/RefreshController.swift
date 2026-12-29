@@ -65,6 +65,13 @@ public final class RefreshController {
     /// GitHub's requested minimum interval, which overrides a shorter setting.
     private var githubPollInterval: TimeInterval?
 
+    /// Not part of the account: it runs signed out too, and `stop()` leaves
+    /// it alone.
+    private(set) lazy var updates = UpdateChecker(
+        settings: state.settings,
+        client: GitHubClient(token: nil, watch: watching())
+    )
+
     public init(
         state: AppState,
         trendStore: TrendStore = TrendStore(),
@@ -541,7 +548,7 @@ public final class RefreshController {
     /// A hop to the main actor per request, which is nothing beside the
     /// request itself, and it means the client stays as it was: it knows
     /// nothing about the app's state, only that somebody wants telling.
-    func watching() -> @Sendable (RequestRecord) -> Void {
+    private func watching() -> @Sendable (RequestRecord) -> Void {
         { [state] record in
             Task { @MainActor in state.requests.add(record) }
         }

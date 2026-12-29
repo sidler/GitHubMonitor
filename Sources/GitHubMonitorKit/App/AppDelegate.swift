@@ -5,7 +5,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItemController: StatusItemController?
     private var mainWindowController: MainWindowController?
     private var refreshController: RefreshController?
-    private var updateChecker: UpdateChecker?
     /// Held here because the notification centre does not hold it.
     private var notificationResponder: NotificationResponder?
     /// Links that arrived before the account was read.
@@ -156,12 +155,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
                 )
             }
         } else {
-            let checker = UpdateChecker(
-                settings: state.settings,
-                client: GitHubClient(token: nil, watch: refresh.watching())
-            )
-            updateChecker = checker
-            checker.start()
+            refresh.updates.start()
 
             Task {
                 // Without a token there is nothing to show and nowhere to go,
@@ -338,6 +332,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
     public func applicationWillTerminate(_ notification: Notification) {
         refreshController?.stop()
-        updateChecker?.stop()
+        refreshController?.updates.stop()
     }
 }

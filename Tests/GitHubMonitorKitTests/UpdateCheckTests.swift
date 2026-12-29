@@ -33,7 +33,8 @@ struct UpdateCheckTests {
     private func checker(_ settings: Settings, _ stub: StubGitHub.Stub) -> UpdateChecker {
         UpdateChecker(
             settings: settings,
-            client: GitHubClient(token: nil, session: stub.session, retryDelays: [])
+            client: GitHubClient(token: nil, session: stub.session, retryDelays: []),
+            running: "2.20.1"
         )
     }
 
@@ -79,6 +80,49 @@ struct UpdateCheckTests {
         await checker(settings, stub).checkIfDue(now: now)
         #expect(settings.latestVersion == "2.21.0")
         #expect(settings.lastUpdateCheck == nil)
+    }
+
+    @Test("Asked by hand, it asks whatever the time and the switch say")
+    func byHand() async {
+        let settings = Settings(store: TestDefaults.make())
+        settings.lastUpdateCheck = now
+        settings.checksForUpdates = false
+        settings.skippedVersion = "2.21.0"
+        let stub = StubGitHub.answering([release("v2.21.0"), release("v2.20.1")])
+        let checker = checker(settings, stub)
+
+        await checker.checkNow(now: now)
+        #expect(checker.answer == .newer("2.21.0"))
+        #expect(settings.latestVersion == "2.21.0")
+        #expect(settings.skippedVersion == nil)
+
+        await checker.checkNow(now: now)
+        #expect(checker.answer == .upToDate)
+        #expect(stub.sent.count == 2)
+        #expect(!checker.isChecking)
+    }
+
+    @Test("Asked by hand, a failure is said, and the next daily check clears it")
+    func byHandFailing() async {
+        let settings = Settings(store: TestDefaults.make())
+        settings.skippedVersion = "2.21.0"
+        let stub = StubGitHub.answering([
+            .init(status: 500), release("nightly"), release("v2.21.0"),
+        ])
+        let checker = checker(settings, stub)
+
+        for _ in 0..<2 {
+            await checker.checkNow(now: now)
+            guard case .failed(let why) = checker.answer else {
+                Issue.record("expected a failure")
+                return
+            }
+            #expect(!why.isEmpty)
+        }
+        #expect(settings.skippedVersion == "2.21.0")
+
+        await checker.checkIfDue(now: now.addingTimeInterval(24 * 3600))
+        #expect(checker.answer == nil)
     }
 
     @Test("A clock put back does not hold the next check off")
