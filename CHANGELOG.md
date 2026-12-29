@@ -3,12 +3,10 @@
 What changed in each released version. The app shows this file itself, under
 *GitHub Monitor → What's New*.
 
-## Unreleased
+## 2.21.0
 
-- **Says when there is an update** — once a day the app looks for a newer
-  release and mentions it in the menu bar panel, with the release page and the
-  Homebrew command. A version can be skipped. Settings → General checks at once,
-  and switches the daily check off.
+- **Says when there is an update** — once a day, or at once under Settings →
+  General, where the daily check can be switched off.
 
 ## 2.20.1
 
