@@ -118,7 +118,7 @@ struct ReviewFactsQueryTests {
            "message":"Could not resolve file for path 'docs/CODEOWNERS'."}]}
         """#.utf8)
         let stub = StubGitHub.answering([.init(body: body)])
-        let service = GitHubService(client: GitHubClient(token: "t", session: stub.session))
+        let service = GitHubService(token: "t", session: stub.session)
         let base = try await service.reviewBase(pullRequestID: "pr")
         #expect(base.commit == "b1")
         #expect(base.owners?.owners(of: "x") == ["@mira"])
@@ -131,7 +131,7 @@ struct ReviewFactsQueryTests {
          "message":"Could not resolve to a node with the global id of 'pr'."}]}
         """#.utf8)
         let stub = StubGitHub.answering([.init(body: body)])
-        let service = GitHubService(client: GitHubClient(token: "t", session: stub.session))
+        let service = GitHubService(token: "t", session: stub.session)
         await #expect(throws: GitHubError.self) {
             _ = try await service.reviewBase(pullRequestID: "pr")
         }
