@@ -44,6 +44,13 @@ struct CodeOwnersTests {
         #expect(owners.owners(of: "src/a.php", among: ["octo/core"]) == ["@octo/core"])
         #expect(owners.owners(of: "src/a.php", among: ["noa"]).isEmpty)
     }
+
+    @Test("Teams are only asked about where one owns a file")
+    func teams() {
+        let owners = CodeOwners("* @mira a/b@octo.dev\n/ai/ @octo/ai")
+        #expect(owners.namesTeam(among: ["x.php", "ai/a.php"]))
+        #expect(!owners.namesTeam(among: ["x.php"]))
+    }
 }
 
 @Suite("How far a review has got")
@@ -95,6 +102,48 @@ struct ReviewFactsQueryTests {
         ]])
         #expect(base.commit == "b1")
         #expect(base.owners?.owners(of: "x") == ["@mira"])
+    }
+
+    /// What GitHub answers for a repository with one CODEOWNERS: the file,
+    /// and an error for each place without one.
+    @Test("A place without a CODEOWNERS does not lose the one there is")
+    func missingPlaces() async throws {
+        let body = Data(#"""
+        {"data":{"node":{"baseRefOid":"b1","baseRef":{"target":{
+          "o0":{"object":{"text":"* @mira"}},"o1":null,"o2":null}}}},
+         "errors":[
+          {"type":"NOT_FOUND","path":["node","baseRef","target","o1"],
+           "message":"Could not resolve file for path 'CODEOWNERS'."},
+          {"type":"NOT_FOUND","path":["node","baseRef","target","o2"],
+           "message":"Could not resolve file for path 'docs/CODEOWNERS'."}]}
+        """#.utf8)
+        let stub = StubGitHub.answering([.init(body: body)])
+        let service = GitHubService(client: GitHubClient(token: "t", session: stub.session))
+        let base = try await service.reviewBase(pullRequestID: "pr")
+        #expect(base.commit == "b1")
+        #expect(base.owners?.owners(of: "x") == ["@mira"])
+    }
+
+    @Test("Any other failure is still one")
+    func otherFailures() async {
+        let body = Data(#"""
+        {"data":{"node":null},"errors":[{"type":"NOT_FOUND","path":["node"],
+         "message":"Could not resolve to a node with the global id of 'pr'."}]}
+        """#.utf8)
+        let stub = StubGitHub.answering([.init(body: body)])
+        let service = GitHubService(client: GitHubClient(token: "t", session: stub.session))
+        await #expect(throws: GitHubError.self) {
+            _ = try await service.reviewBase(pullRequestID: "pr")
+        }
+    }
+
+    @Test("Somebody's teams, and the ones above them")
+    func teams() {
+        let found = ReviewFactsQuery.teams(from: ["repositoryOwner": ["teams": ["nodes": [
+            ["combinedSlug": "octo/ai", "ancestors": ["nodes": [["combinedSlug": "octo/dev"]]]],
+            ["combinedSlug": "octo/dev", "ancestors": ["nodes": [[String: Any]]()]],
+        ]]]])
+        #expect(found == ["octo/ai", "octo/dev"])
     }
 
     @Test("Generated files by the place they were asked in")

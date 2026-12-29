@@ -33,6 +33,12 @@ public struct CodeOwners: Equatable, Sendable {
         }
     }
 
+    /// Whether a team owns any of the files. Whether it is one of somebody's
+    /// own then takes GitHub's word on their teams.
+    public func namesTeam(among paths: [String]) -> Bool {
+        paths.contains { owners(of: $0).contains { $0.hasPrefix("@") && $0.contains("/") } }
+    }
+
     static func fits(_ pattern: String, _ path: String) -> Bool {
         var pattern = Substring(pattern)
         let isFolder = pattern.hasSuffix("/")
