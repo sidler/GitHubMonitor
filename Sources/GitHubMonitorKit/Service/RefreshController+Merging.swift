@@ -12,7 +12,9 @@ extension RefreshController {
             let files = await self?.files(for: id)?.value
             let answer: MergeRequirementsState
             do {
-                answer = .loaded(try await service.mergeRequirements(id: id, files: files))
+                answer = .loaded(try await service.mergeRequirements(
+                    id: id, repository: item.repository, files: files
+                ))
             } catch {
                 answer = .failed(error.localizedDescription)
             }

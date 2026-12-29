@@ -117,6 +117,24 @@ struct MergeRequirementsQueryTests {
         #expect(found.gaps.count == 1)
     }
 
+    /// GitHub leaves `requiredStatusCheckContexts` empty where the branch
+    /// itself names some.
+    @Test("A check only the branch names is missed as well")
+    func namedByBranch() throws {
+        let branch = Data(#"{"protection":{"required_status_checks":{"contexts":["build","lint"]}}}"#.utf8)
+        let named = try MergeRequirementsQuery.requiredChecks(from: branch)
+        let answer = GraphQLAnswer(data: ["node": ["commits": checks([
+            ["name": "build", "status": "COMPLETED", "conclusion": "SUCCESS", "isRequired": true],
+        ])]], failures: [])
+        #expect(try MergeRequirementsQuery.requirements(from: answer, named: named).checks == [
+            .init(name: "build", standing: .passed), .init(name: "lint", standing: .missing),
+        ])
+        #expect(try MergeRequirementsQuery.requirements(from: answer, named: nil).gaps.count == 1)
+        #expect(try MergeRequirementsQuery.requiredChecks(from: Data("{}".utf8)).isEmpty)
+        #expect(MergeRequirementsQuery.branchURL(repository: "octo/server", branch: "release/8.2")?
+            .absoluteString == "https://api.github.com/repos/octo/server/branches/release%2F8.2")
+    }
+
     @Test("What GitHub refused is said, and a CODEOWNERS that is elsewhere is not")
     func refused() throws {
         #expect(try read([:], failures: [.init(message: "No.", path: ["node", "baseRef", "rules"])]).gaps.count == 1)

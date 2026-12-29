@@ -15,6 +15,7 @@ public enum MergeRequirementsQuery {
       node(id: $id) {
         ... on PullRequest {
           mergeStateStatus
+          baseRefName
           reviewDecision
           # Only from people who can write: nobody else's approval counts.
           latestOpinionatedReviews(first: 100, writersOnly: true) {
@@ -67,8 +68,41 @@ public enum MergeRequirementsQuery {
     }
     """
 
+    /// Where a branch says which checks it insists on.
+    ///
+    /// `requiredStatusCheckContexts` above comes back empty on branches that
+    /// do insist on some. A check that has reported is marked required
+    /// either way; one that has not can only be missed by its name.
+    static func branchURL(repository: String, branch: String) -> URL? {
+        // A slash in the name of a branch is not one in the address.
+        let plain = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~")
+        guard !branch.isEmpty, ChangedFilesQuery.repository(repository) != nil,
+            let name = branch.addingPercentEncoding(withAllowedCharacters: plain)
+        else { return nil }
+        return URL(string: "https://api.github.com/repos/\(repository)/branches/\(name)")
+    }
+
+    static func requiredChecks(from data: Data) throws -> [String] {
+        struct Branch: Decodable {
+            struct Protection: Decodable {
+                struct Checks: Decodable { let contexts: [String]? }
+                let required_status_checks: Checks?
+            }
+            let protection: Protection?
+        }
+        return try JSONDecoder().decode(Branch.self, from: data).protection?.required_status_checks?.contexts ?? []
+    }
+
+    static func baseBranch(from answer: GraphQLAnswer) -> String {
+        (answer.data["node"] as? [String: Any])?["baseRefName"] as? String ?? ""
+    }
+
     /// Everything but the owners, which take the changed files to work out.
-    static func requirements(from answer: GraphQLAnswer) throws -> MergeRequirements {
+    /// - Parameter named: the checks the branch asks for by name, or nil
+    ///   where it would not say.
+    static func requirements(
+        from answer: GraphQLAnswer, named: [String]? = []
+    ) throws -> MergeRequirements {
         guard let node = answer.data["node"] as? [String: Any] else {
             throw GitHubError.decoding("pull request not found")
         }
@@ -81,6 +115,7 @@ public enum MergeRequirementsQuery {
         let wanted = (protection?["requiredStatusCheckContexts"] as? [Any] ?? []).compactMap { $0 as? String }
             + rules.flatMap { $0["requiredStatusChecks"] as? [[String: Any]] ?? [] }
                 .compactMap { $0["context"] as? String }
+            + (named ?? [])
 
         let read = checks(from: node, wanted: wanted)
         var gaps: [String] = []
@@ -91,6 +126,7 @@ public enum MergeRequirementsQuery {
             gaps.append("Some of what GitHub requires could not be read: "
                 + refused.map(\.message).joined(separator: " "))
         }
+        if named == nil { gaps.append("Required checks that have not reported yet could not be read.") }
         if !read.isWhole { gaps.append("There are more than 100 checks. Only the first 100 were looked at.") }
 
         return MergeRequirements(

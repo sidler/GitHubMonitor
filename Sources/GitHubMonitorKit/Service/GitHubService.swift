@@ -150,9 +150,17 @@ public struct GitHubService: Sendable {
 
     /// What a pull request still needs before its base branch takes it.
     /// Without `files`, whose review is missing cannot be worked out.
-    public func mergeRequirements(id: String, files: [ChangedFile]?) async throws -> MergeRequirements {
+    public func mergeRequirements(
+        id: String, repository: String, files: [ChangedFile]?
+    ) async throws -> MergeRequirements {
         let answer = try await client.graphQLAnswer(MergeRequirementsQuery.document, variables: ["id": id])
-        var found = try MergeRequirementsQuery.requirements(from: answer)
+        var named: [String]?
+        if let url = MergeRequirementsQuery.branchURL(
+            repository: repository, branch: MergeRequirementsQuery.baseBranch(from: answer)
+        ), let (data, _) = try? await client.get(url) {
+            named = try? MergeRequirementsQuery.requiredChecks(from: data)
+        }
+        var found = try MergeRequirementsQuery.requirements(from: answer, named: named)
         guard let owners = ReviewFactsQuery.base(from: answer.data).owners else { return found }
         guard let files else {
             if found.needsCodeOwners {
