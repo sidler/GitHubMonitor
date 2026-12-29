@@ -493,7 +493,8 @@ for anything that compares builds. It does mean the release has to be built
 after the version commit, or the number belongs to the previous state.
 
 The whole sequence is written down as a skill, in
-[`.claude/skills/release`](.claude/skills/release/SKILL.md).
+[`.claude/skills/release`](.claude/skills/release/SKILL.md). It shows the
+changelog for approval first, and publishes nothing without it.
 
 ### Network access
 
