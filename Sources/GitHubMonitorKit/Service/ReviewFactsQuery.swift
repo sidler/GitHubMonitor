@@ -10,14 +10,19 @@ public struct ReviewFacts: Equatable, Sendable {
     public var generated: [String: Bool]
     /// The files this person answers for, with the owner that makes it so.
     public var owned: [String: [String]]
+    /// Why `owned` may be missing files, to be said rather than left to look
+    /// like an answer.
+    public var ownersProblem: String?
 
     public init(
-        commit: String, base: String? = nil, generated: [String: Bool] = [:], owned: [String: [String]] = [:]
+        commit: String, base: String? = nil, generated: [String: Bool] = [:], owned: [String: [String]] = [:],
+        ownersProblem: String? = nil
     ) {
         self.commit = commit
         self.base = base
         self.generated = generated
         self.owned = owned
+        self.ownersProblem = ownersProblem
     }
 }
 
@@ -59,11 +64,14 @@ public enum ReviewFactsQuery {
 
     /// The teams of an organisation somebody is in. Nothing for a repository
     /// that belongs to a person.
+    ///
+    /// With the teams above them: whoever is in a team below one that owns a
+    /// file answers for it too.
     public static let teamsDocument = """
     query($owner: String!, $login: String!) {
       repositoryOwner(login: $owner) {
         ... on Organization {
-          teams(first: 100, userLogins: [$login]) { nodes { combinedSlug } }
+          teams(first: 100, userLogins: [$login]) { nodes { combinedSlug ancestors(first: 20) { nodes { combinedSlug } } } }
         }
       }
     }
@@ -72,7 +80,11 @@ public enum ReviewFactsQuery {
     public static func teams(from payload: [String: Any]) -> [String] {
         let owner = payload["repositoryOwner"] as? [String: Any]
         let nodes = (owner?["teams"] as? [String: Any])?["nodes"] as? [[String: Any]] ?? []
-        return nodes.compactMap { $0["combinedSlug"] as? String }
+        let slugs = nodes.flatMap { team in
+            let above = (team["ancestors"] as? [String: Any])?["nodes"] as? [[String: Any]] ?? []
+            return ([team] + above).compactMap { $0["combinedSlug"] as? String }
+        }
+        return Set(slugs).sorted()
     }
 
     public static func generatedDocument(count: Int) -> String {

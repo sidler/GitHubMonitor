@@ -102,15 +102,27 @@ extension RefreshController {
     func loadFacts(of diff: OpenedDiff) {
         let id = diff.pullRequestID
         guard let service, let item = state.pullRequest(withID: id),
-            let commit = diff.commit ?? item.headCommit, state.reviewFacts[id]?.commit != commit
+            let commit = diff.commit ?? item.headCommit
         else { return }
+        // Asked again where the owners could not be read the last time.
+        if let known = state.reviewFacts[id], known.commit == commit, known.ownersProblem == nil { return }
         // Claimed, so a second opening does not ask again.
         state.reviewFacts[id] = ReviewFacts(commit: commit)
         let paths = diff.files.map(\.path)
         let login = state.viewer?.login
 
         accountTask { [weak self] in
-            guard let base = try? await service.reviewBase(pullRequestID: id) else { return }
+            let base: (commit: String?, owners: CodeOwners?)
+            do {
+                base = try await service.reviewBase(pullRequestID: id)
+            } catch {
+                Log.api.error("owners failed: \(error.localizedDescription, privacy: .public)")
+                self?.learn(id, commit) {
+                    $0.ownersProblem = "The files you own are not marked. CODEOWNERS could not be read: "
+                        + error.localizedDescription
+                }
+                return
+            }
             if let start = base.commit,
                 let common = try? await service.mergeBase(
                     inRepository: item.repository, base: start, head: commit
@@ -121,14 +133,27 @@ extension RefreshController {
             guard let owners = base.owners, let login else { return }
             // Teams need a scope a token may not have. The person's own
             // name is known without it.
-            let teams = (try? await service.teams(of: login, inOrganizationOf: item.repository)) ?? []
+            var teams: [String] = []
+            var problem: String?
+            if owners.namesTeam(among: paths) {
+                do {
+                    teams = try await service.teams(of: login, inOrganizationOf: item.repository)
+                } catch {
+                    Log.api.error("teams failed: \(error.localizedDescription, privacy: .public)")
+                    problem = "Files your teams own are not marked. Your teams could not be read, "
+                        + "which takes a token with read:org: " + error.localizedDescription
+                }
+            }
             let names = Set(([login] + teams).map { $0.lowercased() })
             var owned: [String: [String]] = [:]
             for path in paths {
                 let mine = owners.owners(of: path, among: names)
                 if !mine.isEmpty { owned[path] = mine }
             }
-            self?.learn(id, commit) { $0.owned = owned }
+            self?.learn(id, commit) {
+                $0.owned = owned
+                $0.ownersProblem = problem
+            }
         }
         accountTask { [weak self] in
             guard let generated = try? await service.generated(
