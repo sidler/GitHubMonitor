@@ -528,7 +528,8 @@ reliably cover the notifications API.
    - `project` *(optional)* — name the boards a ticket sits on and move it to
      another column; `read:project` is enough to only read them
    - `read:org` *(optional)* — name the column a ticket is in on those boards,
-     and see who is in a team that CODEOWNERS names
+     mark the files your teams own, and see who is in a team that CODEOWNERS
+     names
 4. Copy the token and paste it into the app under *Settings → Account*
 
 > **Note on `repo`:** this scope grants read **and write** access to all your

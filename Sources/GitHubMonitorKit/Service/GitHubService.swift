@@ -766,7 +766,7 @@ public struct GitHubService: Sendable {
         pullRequestID: String
     ) async throws -> (commit: String?, owners: CodeOwners?) {
         ReviewFactsQuery.base(from: try await client.graphQL(
-            ReviewFactsQuery.baseDocument, variables: ["id": pullRequestID]
+            ReviewFactsQuery.baseDocument, variables: ["id": pullRequestID], missingFiles: true
         ))
     }
 
@@ -787,7 +787,9 @@ public struct GitHubService: Sendable {
             var variables: [String: Any] = ["owner": parts.owner, "name": parts.name, "commit": commit]
             for (index, path) in asked.enumerated() { variables["p\(index)"] = path }
             let payload = try await client.graphQL(
-                ReviewFactsQuery.generatedDocument(count: asked.count), variables: variables
+                ReviewFactsQuery.generatedDocument(count: asked.count), variables: variables,
+                // A deleted file is not in the commit any more.
+                missingFiles: true
             )
             found.merge(ReviewFactsQuery.generated(from: payload, asked: asked)) { $1 }
         }

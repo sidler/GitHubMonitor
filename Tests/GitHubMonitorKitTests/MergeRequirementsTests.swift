@@ -121,7 +121,10 @@ struct MergeRequirementsQueryTests {
     func refused() throws {
         #expect(try read([:], failures: [.init(message: "No.", path: ["node", "baseRef", "rules"])]).gaps.count == 1)
         #expect(try read([:], failures: [
-            .init(message: "Not there.", path: ["node", "baseRef", "target", "o1"]),
+            .init(
+                message: "Could not resolve file for path 'CODEOWNERS'.",
+                path: ["node", "baseRef", "target", "o1"], type: "NOT_FOUND"
+            ),
         ]).gaps.isEmpty)
         #expect(throws: GitHubError.self) {
             try MergeRequirementsQuery.requirements(from: GraphQLAnswer(data: ["node": NSNull()], failures: []))

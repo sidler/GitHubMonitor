@@ -84,10 +84,9 @@ public enum MergeRequirementsQuery {
 
         let read = checks(from: node, wanted: wanted)
         var gaps: [String] = []
-        // GitHub calls it an error where a file is not there, and CODEOWNERS
-        // is in one of its three places at most.
-        let places = Set(CodeOwners.places.indices.map { "o\($0)" })
-        let refused = answer.failures.filter { places.isDisjoint(with: $0.path) }
+        // CODEOWNERS is in one of its three places at most, and GitHub calls
+        // the others an error.
+        let refused = answer.failures.filter { !$0.isMissingFile }
         if !refused.isEmpty {
             gaps.append("Some of what GitHub requires could not be read: "
                 + refused.map(\.message).joined(separator: " "))

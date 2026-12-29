@@ -1106,6 +1106,17 @@ struct DiffOverlay: View {
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         }
+        if let problem = around?.facts?.ownersProblem {
+            Divider()
+            Label("Code owners incomplete", systemImage: "exclamationmark.triangle")
+                .font(.caption)
+                .foregroundStyle(Ink.orange)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 6)
+                .help(problem)
+                .accessibilityHint(problem)
+        }
         if checkout != nil {
             Divider()
             // Tabs rather than a toggle: which tree is showing is the first

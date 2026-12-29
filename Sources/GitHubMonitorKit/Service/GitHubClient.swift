@@ -97,15 +97,22 @@ public struct GitHubClient: Sendable {
         return try await perform(request)
     }
 
+    /// What a document answers, thrown away where GitHub reports a failure.
+    ///
+    /// `missingFiles` is for a document that asks for files which may not be
+    /// there. GitHub answers each absent one with null and with an error
+    /// beside it, and that error would take the files it did find with it.
     public func graphQL(
         _ document: String,
-        variables: [String: Any]? = nil
+        variables: [String: Any]? = nil,
+        missingFiles: Bool = false
     ) async throws -> [String: Any] {
         let answer = try await graphQLAnswer(document, variables: variables)
         // GraphQL reports failures with HTTP 200 and an "errors" array, so a
         // successful status code is not on its own a successful request.
-        if !answer.failures.isEmpty {
-            throw GitHubError.graphQL(answer.failures.map(\.message))
+        let failures = answer.failures.filter { !(missingFiles && $0.isMissingFile) }
+        if !failures.isEmpty {
+            throw GitHubError.graphQL(failures.map(\.message))
         }
         return answer.data
     }
@@ -476,10 +483,19 @@ public struct GraphQLAnswer {
         /// them -- `["s3"]` for the fourth search in a batch. Empty where
         /// the failure belongs to the request as a whole.
         public let path: [String]
+        /// GitHub's name for the kind of failure, such as `NOT_FOUND`.
+        public let type: String?
 
-        public init(message: String, path: [String]) {
+        public init(message: String, path: [String], type: String? = nil) {
             self.message = message
             self.path = path
+            self.type = type
+        }
+
+        /// Whether a commit has no file at the path asked for. By the
+        /// message too: a pull request that is gone is `NOT_FOUND` as well.
+        var isMissingFile: Bool {
+            type == "NOT_FOUND" && message.hasPrefix("Could not resolve file for path")
         }
     }
 
@@ -498,7 +514,8 @@ public struct GraphQLAnswer {
                 message: entry["message"] as? String ?? "GitHub refused the request",
                 // Numbers appear in a path into a list; only the names
                 // matter for finding which search it was.
-                path: (entry["path"] as? [Any] ?? []).compactMap { $0 as? String }
+                path: (entry["path"] as? [Any] ?? []).compactMap { $0 as? String },
+                type: entry["type"] as? String
             )
         }
     }
