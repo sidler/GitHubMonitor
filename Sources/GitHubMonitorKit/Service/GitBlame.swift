@@ -9,13 +9,15 @@ public struct LineOrigin: Hashable, Sendable {
     }
 
     public let lines: ClosedRange<Int>
-    public let abbreviated: String
+    public let commit: String
     public let headline: String
     public let author: String
     public let avatarURL: URL?
     public let date: Date
     public let url: URL?
     public let pullRequest: PullRequest?
+
+    public var abbreviated: String { String(commit.prefix(7)) }
 }
 
 /// A file as it stood at a commit.
@@ -82,7 +84,7 @@ enum GitBlame {
             let account = account(of: commit.mail)
             return LineOrigin(
                 lines: range.lines,
-                abbreviated: String(range.commit.prefix(7)),
+                commit: range.commit,
                 headline: commit.headline,
                 author: account?.login ?? commit.author,
                 avatarURL: account?.avatar,
@@ -92,6 +94,25 @@ enum GitBlame {
             )
         }
         .sorted { $0.lines.lowerBound < $1.lines.lowerBound }
+    }
+
+    /// The merge that brought a commit in, out of the commits since then,
+    /// oldest first: "<commit> <parents>\t<subject>".
+    static func merge(bringing commit: String, in log: Data) -> (commit: String, number: Int)? {
+        // Every commit that has this one behind it.
+        var since: Set<Substring> = [Substring(commit)]
+        for line in log.split(separator: UInt8(ascii: "\n")).map({ String(decoding: $0, as: UTF8.self) }) {
+            let parts = line.split(separator: "\t", maxSplits: 1)
+            guard let hashes = parts.first?.split(separator: " "), let merge = hashes.first else { continue }
+            since.insert(merge)
+            // Where the branch merged into had it already, the merge
+            // brought in something else.
+            guard hashes.count > 2, !since.contains(hashes[1]), parts.count == 2,
+                let match = parts[1].prefixMatch(of: #/Merge pull request #(\d+) /#), let number = Int(match.1)
+            else { continue }
+            return (String(merge), number)
+        }
+        return nil
     }
 
     /// The account behind the address GitHub gives those who hide theirs.

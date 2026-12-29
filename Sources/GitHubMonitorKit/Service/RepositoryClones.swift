@@ -608,6 +608,27 @@ public enum RepositoryClones {
         }
     }
 
+    /// The pull request that brought a commit into the history of another,
+    /// where it was merged with a merge commit.
+    public static func pullRequest(
+        bringing commit: String, into tip: String, repository: String, under root: URL
+    ) async throws -> LineOrigin.PullRequest? {
+        let log = try await reading(
+            ["log", "--ancestry-path", "--reverse", "--topo-order", "--format=%H %P%x09%s", "\(commit)..\(tip)"],
+            repository: repository, under: root
+        )
+        guard log.status == 0 else { throw Failure.failed(step: "read the history", why: log.why) }
+        guard let merge = GitBlame.merge(bringing: commit, in: log.output),
+            let url = URL(string: "https://github.com/\(repository)/pull/\(merge.number)")
+        else { return nil }
+        // GitHub writes the pull request's title under the subject.
+        let body = try await reading(
+            ["log", "-1", "--format=%b", merge.commit], repository: repository, under: root
+        )
+        let title = String(decoding: body.output, as: UTF8.self).split(whereSeparator: \.isNewline).first
+        return .init(number: merge.number, title: title.map(String.init) ?? "", url: url)
+    }
+
     /// Fetches every version of these files the clone does not have, in one
     /// request. Where that fails, `git blame` says why when it needs them.
     private static func fetchVersions(

@@ -242,9 +242,6 @@ struct RepositoryClonesTests {
         }
     }
 
-    /// Browsing the whole checkout reads the clone, not a tree: once the
-    /// commit has been checked out and the tree taken away, every file is
-    /// still there to list, read and search.
     @Test("Who wrote each line, across a rename, from a clone that has no old versions of files")
     func origins() async throws {
         let fixture = try await Fixture()
@@ -296,6 +293,54 @@ struct RepositoryClonesTests {
         func add(_ stage: RepositoryClones.Stage) { all.append(stage) }
     }
 
+    @Test("The pull request a commit was merged with, and not a merge of main into the branch")
+    func pullRequestOfACommit() async throws {
+        let fixture = try await Fixture()
+        defer { fixture.clean() }
+        func merge(_ branch: String, _ words: String...) async throws -> String {
+            let outcome = try await Shell.run(
+                fixture.git,
+                ["-C", fixture.source.path, "-c", "user.name=t", "-c", "user.email=t@t",
+                 "merge", "--quiet", "--no-ff", branch] + words.flatMap { ["-m", $0] }
+            )
+            #expect(outcome.status == 0)
+            return try await fixture.run("rev-parse", "HEAD")
+        }
+        try await fixture.run("checkout", "--quiet", "-b", "topic")
+        let written = try await fixture.commit("b.php", "1\n")
+        try await fixture.run("checkout", "--quiet", "main")
+        try await fixture.run("checkout", "--quiet", "-b", "other")
+        let other = try await fixture.commit("c.php", "1\n")
+        try await fixture.run("checkout", "--quiet", "main")
+        _ = try await merge("other", "Merge pull request #3 from octo/other", "Another thing")
+        let direct = try await fixture.commit("d.php", "1\n")
+        try await fixture.run("checkout", "--quiet", "topic")
+        // Brings #3 to the topic, and the topic nowhere.
+        _ = try await merge("main", "Merge branch 'main' into topic")
+        try await fixture.run("checkout", "--quiet", "main")
+        let tip = try await merge("topic", "Merge pull request #4 from octo/topic", "Write b\n\nAt length.")
+        try await fixture.run("update-ref", "refs/pull/7/head", tip)
+        let tree = try await fixture.prepare(commit: tip)
+        await RepositoryClones.release(tree, repository: "octo/app", under: fixture.root)
+
+        func ask(_ commit: String) async throws -> LineOrigin.PullRequest? {
+            try await RepositoryClones.pullRequest(
+                bringing: commit, into: tip, repository: "octo/app", under: fixture.root
+            )
+        }
+        let found = try await ask(written)
+        #expect(found?.number == 4)
+        #expect(found?.title == "Write b")
+        #expect(found?.url.absoluteString == "https://github.com/octo/app/pull/4")
+        #expect(try await ask(other)?.number == 3)
+        // Straight onto main, from where the topic took it and gave it back.
+        #expect(try await ask(direct) == nil)
+        #expect(try await ask(tip) == nil)
+    }
+
+    /// Browsing the whole checkout reads the clone, not a tree: once the
+    /// commit has been checked out and the tree taken away, every file is
+    /// still there to list, read and search.
     @Test("A commit's files are listed, read and searched with no tree")
     func readsWithoutATree() async throws {
         var fixture = try await Fixture()

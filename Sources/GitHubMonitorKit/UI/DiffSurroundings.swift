@@ -79,6 +79,9 @@ struct DiffSurroundings {
     func loadOrigins(of file: FileAtCommit) {
         controller.loadOrigins(of: file, in: item)
     }
+    func pullRequest(of origin: LineOrigin, in file: FileAtCommit) async -> LineOrigin.PullRequest? {
+        await controller.pullRequest(of: origin, in: file, of: item)
+    }
 
     func picture(_ source: DiffImageSource) -> DiffImageState? { state.diffImages[source] }
     func loadPicture(_ source: DiffImageSource) { controller.loadPicture(source) }

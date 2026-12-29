@@ -178,6 +178,26 @@ extension RefreshController {
         }
     }
 
+    /// The pull request a line came with, looked for once. Only for a line
+    /// somebody asks about: it reads the history since.
+    func pullRequest(of origin: LineOrigin, in file: FileAtCommit, of item: PullRequestItem) async -> LineOrigin.PullRequest? {
+        if let named = origin.pullRequest { return named }
+        let span = "\(origin.commit)..\(file.commit)"
+        if let known = originPullRequests[span] { return known }
+        guard service != nil else { return nil }
+        do {
+            let found = try await RepositoryClones.pullRequest(
+                bringing: origin.commit, into: file.commit, repository: item.repository, under: cloneRoot
+            )
+            guard !Task.isCancelled else { return nil }
+            originPullRequests[span] = .some(found)
+            return found
+        } catch {
+            Log.api.error("no pull request for a line: \(error.localizedDescription, privacy: .public)")
+            return nil
+        }
+    }
+
     private func origins(of file: FileAtCommit, areAt stage: RepositoryClones.Stage) {
         guard case .loading = state.lineOrigins[file] else { return }
         state.lineOrigins[file] = .loading(stage)

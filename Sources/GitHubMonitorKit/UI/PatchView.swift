@@ -1309,6 +1309,7 @@ struct DiffOverlay: View {
             DiffPanelView(
                 panel: panel,
                 origin: { around?.origins(of: $0) },
+                pullRequest: { await around?.pullRequest(of: $0, in: $1) },
                 loadFiles: loadAndLookAgain,
                 filesStage: {
                     if case .loading(let stage) = browser.status { stage.words } else { nil }
