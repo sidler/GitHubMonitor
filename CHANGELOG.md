@@ -3,7 +3,7 @@
 What changed in each released version. The app shows this file itself, under
 *GitHub Monitor → What's New*.
 
-## Unreleased
+## 2.22.0
 
 - **Code owners among the reviewers** — marked, and first among those whose
   review is still missing.
