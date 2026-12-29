@@ -391,6 +391,51 @@ private final class LoginItemModel: ObservableObject {
     }
 }
 
+/// Asking for an update by hand, and what came of it beside the button.
+private struct UpdateCheckRow: View {
+    let updates: UpdateChecker
+    let settings: Settings
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Button("Check Now") { Task { await updates.checkNow() } }
+                .disabled(updates.isChecking)
+
+            if updates.isChecking {
+                ProgressView().controlSize(.small)
+            } else {
+                Text(said)
+                    .font(.caption)
+                    .foregroundStyle(failed ? Ink.red : Ink.secondary)
+                    .lineLimit(2)
+            }
+
+            Spacer(minLength: 8)
+
+            if !updates.isChecking, case .newer(let version) = updates.answer {
+                Button("Open Release Page") {
+                    NSWorkspace.shared.open(AppVersion.releasePage(for: version))
+                }
+            }
+        }
+        .controlSize(.small)
+    }
+
+    private var failed: Bool {
+        if case .failed = updates.answer { return true }
+        return false
+    }
+
+    private var said: String {
+        switch updates.answer {
+        case .upToDate: "You have the latest version."
+        case .newer(let version): "Version \(version) is available."
+        case .failed(let why): why
+        case nil: settings.lastUpdateCheck.map { "Last checked \(RelativeTime.string(for: $0))" } ?? ""
+        }
+    }
+}
+
 private struct GeneralSettingsView: View {
     @Bindable var state: AppState
     /// The same object as `state.settings`, bound separately because the
@@ -559,6 +604,8 @@ private struct GeneralSettingsView: View {
             Section("Updates") {
                 Toggle("Check for updates", isOn: $settings.checksForUpdates)
                     .toggleStyle(.switch)
+
+                UpdateCheckRow(updates: controller.updates, settings: settings)
 
                 Text("Asks GitHub once a day for the latest release of this app, without your token. A newer one is mentioned in the menu bar panel; nothing is downloaded or installed.")
                     .font(.caption)
