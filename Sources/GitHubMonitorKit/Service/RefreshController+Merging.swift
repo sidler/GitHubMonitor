@@ -30,12 +30,15 @@ extension RefreshController {
     /// Reads the open pull requests again where something about them has
     /// moved: a check that finished or a review that came in is what
     /// somebody waiting to merge has the pane open for.
+    ///
+    /// Not on every refresh while checks run: that would be several
+    /// requests a minute for each open review, and the row moves when the
+    /// checks as a whole do.
     func rereadOpenDetails() {
         let open = Set(state.openedDiffs.map(\.pullRequestID) + [state.inspectedPullRequestID].compactMap { $0 })
         for id in open {
             guard case .loaded = state.pullRequestDetails[id], let read = requirementsReadFor[id],
-                let item = state.pullRequest(withID: id),
-                item != read || item.checks == .pending
+                let item = state.pullRequest(withID: id), item != read
             else { continue }
             accountTask { [weak self] in await self?.readDetailAgain(for: id) }
         }
