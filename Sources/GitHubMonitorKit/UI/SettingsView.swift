@@ -58,7 +58,7 @@ private struct FullReviewSettingsView: View {
     var body: some View {
         Form {
             Section("Where the clones live") {
-                Text("*Full review* clones each repository it reviews into this folder, once, and checks every pull request out beside the clone at its own commit. Your own checkouts are never touched. The tree a review reads is removed when it is done, and the one your editor opens when the pull request is closed; the clone stays, so the next review only fetches.")
+                Text("*Full review* clones each repository it reviews into this folder, once, and checks every pull request out beside the clone at its own commit. Your own checkouts are never touched. The tree a review reads is removed when it is done, and the one your editor opens when the pull request is closed; the clone stays, so the next review only fetches. Who wrote each line of a diff is read from the same clone.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
 

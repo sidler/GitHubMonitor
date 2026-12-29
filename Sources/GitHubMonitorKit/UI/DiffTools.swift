@@ -423,6 +423,7 @@ final class DiffPanel: ObservableObject {
 struct DiffPanelView: View {
     @ObservedObject var panel: DiffPanel
     let origin: (FileAtCommit) -> LineOriginsState?
+    let pullRequest: (LineOrigin, FileAtCommit) async -> LineOrigin.PullRequest?
     let loadFiles: () -> Void
     let filesStage: String?
     let visit: (SymbolLookup.Mention) -> Void
@@ -458,7 +459,7 @@ struct DiffPanelView: View {
                 Text(text).foregroundStyle(.secondary)
             }
         case .origin(let origin):
-            LineOriginView(asked: origin, state: origin.file.flatMap(self.origin))
+            LineOriginView(asked: origin, state: origin.file.flatMap(self.origin), pullRequest: pullRequest)
         case .symbol(let symbol):
             VStack(alignment: .leading, spacing: 6) {
                 Text(verbatim: symbol.name).font(.callout.monospaced().weight(.semibold))
@@ -537,10 +538,19 @@ struct DiffPanelView: View {
     }
 }
 
+/// The pull request of the commit on show, once it is found.
+@MainActor
+private final class FoundPullRequest: ObservableObject {
+    @Published var commit: String?
+    @Published var pull: LineOrigin.PullRequest?
+}
+
 /// Who last changed a line before this pull request, when, and with what.
 private struct LineOriginView: View {
     let asked: DiffPanel.Origin
     let state: LineOriginsState?
+    let pullRequest: (LineOrigin, FileAtCommit) async -> LineOrigin.PullRequest?
+    @StateObject private var found = FoundPullRequest()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
@@ -553,13 +563,18 @@ private struct LineOriginView: View {
                 Text("This line is new here. Nobody wrote it before.")
             } else {
                 switch state {
-                case .loading, nil: ProgressView().controlSize(.small)
+                case nil: ProgressView().controlSize(.small)
+                case .loading(let stage):
+                    HStack(spacing: 6) {
+                        ProgressView().controlSize(.small)
+                        if let stage { Text(stage.words).foregroundStyle(.secondary) }
+                    }
                 case .failed(let why): Text(why).foregroundStyle(Ink.red)
                 case .loaded:
                     if let origin = state?.origin(of: asked.line) {
                         commit(origin)
                     } else {
-                        Text("GitHub does not say who wrote this line.").foregroundStyle(.secondary)
+                        Text("git does not say who wrote this line.").foregroundStyle(.secondary)
                     }
                 }
             }
@@ -569,7 +584,7 @@ private struct LineOriginView: View {
     private func commit(_ origin: LineOrigin) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
-                AvatarView(url: origin.avatarURL, size: 18)
+                if let avatar = origin.avatarURL { AvatarView(url: avatar, size: 18) }
                 Text(origin.author).fontWeight(.medium)
                 Text(RelativeTime.string(for: origin.date))
                     .foregroundStyle(.secondary)
@@ -581,13 +596,20 @@ private struct LineOriginView: View {
                         .help("Open this commit on GitHub")
                 }
             }
-            if let pull = origin.pullRequest {
+            if let pull = origin.pullRequest ?? (found.commit == origin.commit ? found.pull : nil) {
                 Button { NSWorkspace.shared.open(pull.url) } label: {
                     Text(verbatim: "#\(pull.number) \(pull.title)").lineLimit(1)
                 }
                 .buttonStyle(.link)
                 .help("Open the pull request this came with")
             }
+        }
+        .task(id: origin.commit) {
+            guard let file = asked.file else { return }
+            let pull = await pullRequest(origin, file)
+            guard !Task.isCancelled else { return }
+            found.commit = origin.commit
+            found.pull = pull
         }
     }
 }

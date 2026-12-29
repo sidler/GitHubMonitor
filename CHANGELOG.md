@@ -7,9 +7,10 @@ What changed in each released version. The app shows this file itself, under
 
 - **Code owners among the reviewers** — marked, and first among those whose
   review is still missing.
-- **What a merge still needs** — the pane names it one by one: missing code
-  owners and approvals, required checks that failed, are running or have not
-  reported, open conversations.
+- **What a merge still needs** — missing code owners and approvals, required
+  checks and open conversations, named one by one.
+- **Blame from local git** — who wrote a line is read from the app's own clone
+  and no longer counts against GitHub's limits.
 
 ## 2.21.0
 

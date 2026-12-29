@@ -171,27 +171,61 @@ extension RefreshController {
 
     // MARK: - One file
 
-    /// Who wrote the lines of a file, asked for once.
-    public func loadOrigins(of file: FileAtCommit, inRepository repository: String) {
+    /// Who wrote the lines of a file, asked for once. From the app's own
+    /// clone, which is made where there is none yet.
+    public func loadOrigins(of file: FileAtCommit, in item: PullRequestItem) {
         switch state.lineOrigins[file] {
         case .loading, .loaded: return
         case .failed, nil: break
         }
-        guard let service else {
+        guard service != nil else {
             state.lineOrigins[file] = .failed(GitHubError.noToken.localizedDescription)
             return
         }
-        state.lineOrigins[file] = .loading
+        state.lineOrigins[file] = .loading()
+        let root = cloneRoot
+        let token = token
+        let report: @Sendable (RepositoryClones.Stage) async -> Void = { [weak self] stage in
+            await self?.origins(of: file, areAt: stage)
+        }
         accountTask { [weak self] in
             let answer: LineOriginsState
             do {
-                answer = .loaded(try await service.origins(of: file, inRepository: repository))
+                answer = .loaded(try await RepositoryClones.origins(
+                    of: file, repository: item.repository, number: item.number,
+                    under: root, token: token, progress: report
+                ))
             } catch {
                 answer = .failed(error.localizedDescription)
             }
             guard let self, !Task.isCancelled else { return }
             state.lineOrigins[file] = answer
         }
+    }
+
+    /// The pull request a line came with, looked for once. Only for a line
+    /// somebody asks about: it reads the history since.
+    func pullRequest(of origin: LineOrigin, in file: FileAtCommit, of item: PullRequestItem) async -> LineOrigin.PullRequest? {
+        if let named = origin.pullRequest { return named }
+        let span = "\(origin.commit)..\(file.commit)"
+        if let known = originPullRequests[span] { return known }
+        guard service != nil else { return nil }
+        do {
+            let found = try await RepositoryClones.pullRequest(
+                bringing: origin.commit, into: file.commit, repository: item.repository, under: cloneRoot
+            )
+            guard !Task.isCancelled else { return nil }
+            originPullRequests[span] = .some(found)
+            return found
+        } catch {
+            Log.api.error("no pull request for a line: \(error.localizedDescription, privacy: .public)")
+            return nil
+        }
+    }
+
+    private func origins(of file: FileAtCommit, areAt stage: RepositoryClones.Stage) {
+        guard case .loading = state.lineOrigins[file] else { return }
+        state.lineOrigins[file] = .loading(stage)
     }
 
     public func loadPicture(_ source: DiffImageSource) {

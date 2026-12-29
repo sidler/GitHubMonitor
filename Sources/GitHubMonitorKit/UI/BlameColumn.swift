@@ -116,7 +116,11 @@ private struct BlameStatus: View {
     var body: some View {
         Group {
             switch blame.state(blame.new == nil ? .old : .new) {
-            case .loading: ProgressView().controlSize(.mini)
+            case .loading(let stage):
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    ProgressView().controlSize(.mini)
+                    if let stage { Text(stage.words).foregroundStyle(.secondary) }
+                }
             case .failed(let why):
                 Text("No history").foregroundStyle(Ink.orange).help(why)
             case .loaded, nil: EmptyView()
@@ -124,5 +128,6 @@ private struct BlameStatus: View {
         }
         .font(.caption)
         .padding(.leading, 12)
+        .frame(width: FileBlame.width, alignment: .leading)
     }
 }

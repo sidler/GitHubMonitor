@@ -662,6 +662,7 @@ public final class RefreshController {
         state.checkAnnotations = [:]
         state.reviewFacts = [:]
         state.lineOrigins = [:]
+        originPullRequests = [:]
         state.diffImages = [:]
         annotatedChecks = [:]
         state.approval = .idle
@@ -2416,6 +2417,9 @@ public final class RefreshController {
             self?.fullReviewTasks[id] = nil
         }
     }
+
+    /// The pull requests lines came with, nil inside where there is none.
+    var originPullRequests: [String: LineOrigin.PullRequest?] = [:]
 
     /// When the editor's trees were last looked through.
     var editorTreesTidied: Date?

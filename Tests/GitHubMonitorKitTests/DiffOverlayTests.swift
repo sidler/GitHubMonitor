@@ -140,7 +140,7 @@ struct DiffOverlayTests {
 
         func origin(_ lines: ClosedRange<Int>, _ author: String, days: Double) -> LineOrigin {
             LineOrigin(
-                lines: lines, abbreviated: author, headline: "Bill it", author: author, avatarURL: nil,
+                lines: lines, commit: author, headline: "Bill it", author: author, avatarURL: nil,
                 date: .now.addingTimeInterval(-days * 86_400), url: nil, pullRequest: nil
             )
         }

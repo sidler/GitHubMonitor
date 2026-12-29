@@ -178,38 +178,55 @@ struct ReviewFactsQueryTests {
         #expect(read?.all.first?.title == nil)
     }
 
-    @Test("The commit a line goes back to")
-    func origins() throws {
-        let payload: [String: Any] = ["repository": ["object": ["blame": ["ranges": [[
-            "startingLine": 3, "endingLine": 5,
-            "commit": [
-                "abbreviatedOid": "abc", "messageHeadline": "Fix", "committedDate": "2026-10-16T08:00:00Z",
-                "author": ["name": "Mira", "user": ["login": "mira"]],
-                "associatedPullRequests": ["nodes": [
-                    ["number": 4, "title": "Fix it", "url": "https://github.com/o/r/pull/4"],
-                ]],
-            ],
-        ]]]]]]
-        let state = LineOriginsState.loaded(try BlameQuery.origins(from: payload))
-        #expect(state.origin(of: 4)?.author == "mira")
-        #expect(state.origin(of: 4)?.pullRequest?.number == 4)
-        #expect(state.origin(of: 6) == nil)
-        #expect(throws: GitHubError.self) { try BlameQuery.origins(from: [:]) }
+    @Test("The commit a line goes back to, from what git says of it")
+    func origins() {
+        let first = String(repeating: "a", count: 40), second = String(repeating: "b", count: 40)
+        let said = """
+        \(first) 3 5 3
+        author Mira Lind
+        author-mail <12+mira@users.noreply.github.com>
+        author-time 1
+        committer GitHub
+        committer-time 1700000000
+        summary Fix it (#4)
+        filename a.php
+        \(second) 1 1 2
+        author Arun
+        author-mail <arun@example.com>
+        committer-time 1600000000
+        summary 1 2 3\r
+        boundary
+        filename old name.php
+        \(first) 9 9 1
+        filename a.php
+
+        """
+        let origins = GitBlame.origins(from: Data(said.utf8), repository: "o/r")
+        #expect(origins.map(\.lines) == [1...2, 5...7, 9...9])
+        let state = LineOriginsState.loaded(origins)
+        let mira = state.origin(of: 6)
+        #expect(mira?.author == "mira")
+        #expect(mira?.avatarURL?.absoluteString == "https://avatars.githubusercontent.com/u/12")
+        #expect(mira?.date == Date(timeIntervalSince1970: 1_700_000_000))
+        #expect(mira?.url?.absoluteString == "https://github.com/o/r/commit/\(first)")
+        #expect(mira?.pullRequest?.title == "Fix it")
+        #expect(mira?.pullRequest?.url.absoluteString == "https://github.com/o/r/pull/4")
+        #expect(state.origin(of: 9)?.headline == "Fix it (#4)")
+        let arun = state.origin(of: 1)
+        #expect(arun?.author == "Arun")
+        #expect(arun?.avatarURL == nil)
+        #expect(arun?.pullRequest == nil)
+        #expect(state.origin(of: 3) == nil)
     }
 
     @Test("A line is found among many ranges, and none where there is a hole")
-    func manyOrigins() throws {
-        let ranges: [[String: Any]] = [9...9, 1...3, 4...7].map { lines in
-            [
-                "startingLine": lines.lowerBound, "endingLine": lines.upperBound,
-                "commit": ["abbreviatedOid": "c\(lines.lowerBound)"],
-            ]
-        }
-        let state = LineOriginsState.loaded(try BlameQuery.origins(
-            from: ["repository": ["object": ["blame": ["ranges": ranges]]]]
-        ))
-        #expect((0...10).map { state.origin(of: $0)?.abbreviated }
-            == [nil, "c1", "c1", "c1", "c4", "c4", "c4", "c4", nil, "c9", nil])
+    func manyOrigins() {
+        let said = [9...9, 1...3, 4...7].map { lines in
+            "\(String(repeating: String(lines.lowerBound), count: 40)) 1 \(lines.lowerBound) \(lines.count)\n"
+        }.joined()
+        let state = LineOriginsState.loaded(GitBlame.origins(from: Data(said.utf8), repository: "o/r"))
+        #expect((0...10).map { state.origin(of: $0)?.abbreviated.first }
+            == [nil, "1", "1", "1", "4", "4", "4", "4", nil, "9", nil])
     }
 
     @Test("The two pictures of a file, by what happened to it")

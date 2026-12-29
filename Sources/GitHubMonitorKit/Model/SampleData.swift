@@ -447,7 +447,7 @@ public enum SampleData {
             _ avatarID: Int, _ date: Date, _ pull: (Int, String)
         ) -> LineOrigin {
             LineOrigin(
-                lines: lines, abbreviated: commit, headline: headline, author: author,
+                lines: lines, commit: commit, headline: headline, author: author,
                 avatarURL: avatar(avatarID), date: date,
                 url: URL(string: "https://github.com/\(Repository.server)/commit/\(commit)"),
                 pullRequest: .init(
