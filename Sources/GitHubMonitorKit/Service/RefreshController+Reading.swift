@@ -146,27 +146,41 @@ extension RefreshController {
 
     // MARK: - One file
 
-    /// Who wrote the lines of a file, asked for once.
-    public func loadOrigins(of file: FileAtCommit, inRepository repository: String) {
+    /// Who wrote the lines of a file, asked for once. From the app's own
+    /// clone, which is made where there is none yet.
+    public func loadOrigins(of file: FileAtCommit, in item: PullRequestItem) {
         switch state.lineOrigins[file] {
         case .loading, .loaded: return
         case .failed, nil: break
         }
-        guard let service else {
+        guard service != nil else {
             state.lineOrigins[file] = .failed(GitHubError.noToken.localizedDescription)
             return
         }
-        state.lineOrigins[file] = .loading
+        state.lineOrigins[file] = .loading()
+        let root = cloneRoot
+        let token = token
+        let report: @Sendable (RepositoryClones.Stage) async -> Void = { [weak self] stage in
+            await self?.origins(of: file, areAt: stage)
+        }
         accountTask { [weak self] in
             let answer: LineOriginsState
             do {
-                answer = .loaded(try await service.origins(of: file, inRepository: repository))
+                answer = .loaded(try await RepositoryClones.origins(
+                    of: file, repository: item.repository, number: item.number,
+                    under: root, token: token, progress: report
+                ))
             } catch {
                 answer = .failed(error.localizedDescription)
             }
             guard let self, !Task.isCancelled else { return }
             state.lineOrigins[file] = answer
         }
+    }
+
+    private func origins(of file: FileAtCommit, areAt stage: RepositoryClones.Stage) {
+        guard case .loading = state.lineOrigins[file] else { return }
+        state.lineOrigins[file] = .loading(stage)
     }
 
     public func loadPicture(_ source: DiffImageSource) {

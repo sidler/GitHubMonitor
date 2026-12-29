@@ -715,15 +715,6 @@ public struct GitHubService: Sendable {
         )
     }
 
-    /// Who wrote the lines of a file, as it stood at a commit.
-    public func origins(of file: FileAtCommit, inRepository repository: String) async throws -> [LineOrigin] {
-        let parts = try Self.parts(repository)
-        return try BlameQuery.origins(from: try await client.graphQL(
-            BlameQuery.document,
-            variables: ["owner": parts.owner, "name": parts.name, "commit": file.commit, "path": file.path]
-        ))
-    }
-
     /// Where the branch of a pull request left its base.
     public func mergeBase(inRepository repository: String, base: String, head: String) async throws -> String {
         guard let url = CompareQuery.mergeBaseURL(repository: repository, base: base, head: head) else {

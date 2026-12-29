@@ -198,9 +198,11 @@ public enum RepositoryClones {
         let store: URL
 
         /// Runs it in the clone, or in one of its trees.
-        func run(in place: URL? = nil, _ arguments: [String]) async throws -> Shell.Outcome {
+        func run(
+            in place: URL? = nil, _ arguments: [String], input: Data? = nil
+        ) async throws -> Shell.Outcome {
             try await Shell.run(
-                git, ["-C", (place ?? store).path] + arguments, environment: environment
+                git, ["-C", (place ?? store).path] + arguments, environment: environment, input: input
             )
         }
 
@@ -554,6 +556,87 @@ public enum RepositoryClones {
         return (found, false)
     }
 
+    // MARK: - Who wrote a line
+
+    /// Who wrote the lines of a file, as it stood at a commit.
+    ///
+    /// The clone has no old versions of files, and left alone `git blame`
+    /// fetches each it needs in a request of its own: minutes, for a file
+    /// with a long history. So they are fetched at once beforehand, and
+    /// stay for the next time.
+    public static func origins(
+        of file: FileAtCommit,
+        repository: String,
+        number: Int,
+        under root: URL,
+        token: String?,
+        remote: String? = nil,
+        progress: @escaping @Sendable (Stage) async -> Void = { _ in }
+    ) async throws -> [LineOrigin] {
+        guard let git = git() else { throw Failure.gitMissing }
+        let clone = Git(
+            git: git, environment: environment(token: token, base: ProcessInfo.processInfo.environment),
+            repository: repository, store: store(for: repository, under: root)
+        )
+        let blame = ["--literal-pathspecs", "blame", "--incremental", file.commit, "--", file.path]
+
+        return try await blameGate.through(repository) {
+            let known = try await reading(
+                ["cat-file", "-e", "\(file.commit)^{commit}"], repository: repository, under: root
+            )
+            if known.status != 0 {
+                try await gate.through(repository) {
+                    try await bring(file.commit, of: number, into: clone, from: remote, progress: progress)
+                }
+            }
+            var outcome = try await reading(blame, repository: repository, under: root)
+            if outcome.status != 0 {
+                await progress(.fetching)
+                try await fetchVersions(of: [file.path], at: file.commit, into: clone, under: root)
+                outcome = try await reading(blame, repository: repository, under: root)
+            }
+            if outcome.status != 0 {
+                // It had another name once. Apart, because looking for that
+                // takes seconds in a long history.
+                let names = try await formerNames(of: file, in: clone)
+                try await fetchVersions(of: [file.path] + names, at: file.commit, into: clone, under: root)
+                // Free to fetch what is still missing.
+                outcome = try await clone.run(blame)
+            }
+            try clone.check(outcome, "find out who wrote \(file.path)")
+            return GitBlame.origins(from: outcome.output, repository: repository)
+        }
+    }
+
+    /// Fetches every version of these files the clone does not have, in one
+    /// request. Where that fails, `git blame` says why when it needs them.
+    private static func fetchVersions(
+        of paths: [String], at commit: String, into clone: Git, under root: URL
+    ) async throws {
+        let listed = try await reading(
+            ["--literal-pathspecs", "rev-list", "--objects", "--missing=print", commit, "--"] + paths,
+            repository: clone.repository, under: root
+        )
+        let missing = String(decoding: listed.output, as: UTF8.self)
+            .split(separator: "\n").filter { $0.hasPrefix("?") }.map { $0.dropFirst() + "\n" }.joined()
+        guard !missing.isEmpty else { return }
+        _ = try await clone.run(
+            ["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--filter=blob:none", "--stdin", "origin"],
+            input: Data(missing.utf8)
+        )
+    }
+
+    /// What a file was called before, as far back as git can follow it.
+    private static func formerNames(of file: FileAtCommit, in clone: Git) async throws -> [String] {
+        let outcome = try await clone.run([
+            "--literal-pathspecs", "log", "--follow", "--diff-filter=R", "--format=", "--name-status", "-z",
+            file.commit, "--", file.path,
+        ])
+        // "R100", the old name and the new one, each ended by a nul.
+        let fields = String(decoding: outcome.output, as: UTF8.self).split(separator: "\0").map(String.init)
+        return stride(from: 1, to: fields.count, by: 3).map { fields[$0] }
+    }
+
     /// Runs git on the clone with nothing fetched behind the reader's
     /// back: a file that is not there fails at once rather than waiting
     /// on GitHub, which is what makes the answers above safe to trust.
@@ -595,6 +678,10 @@ public enum RepositoryClones {
     /// fetches or two `worktree add`s into one clone fight over its lock
     /// files. Different repositories do not wait for each other.
     private static let gate = Gate()
+
+    /// The same for `git blame`, which every file on screen asks for at
+    /// once. Apart, so that no review waits for a column of names.
+    private static let blameGate = Gate()
 
     actor Gate {
         private var tails: [String: Task<Void, Never>] = [:]

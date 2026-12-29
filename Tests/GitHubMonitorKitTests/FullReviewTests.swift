@@ -245,6 +245,57 @@ struct RepositoryClonesTests {
     /// Browsing the whole checkout reads the clone, not a tree: once the
     /// commit has been checked out and the tree taken away, every file is
     /// still there to list, read and search.
+    @Test("Who wrote each line, across a rename, from a clone that has no old versions of files")
+    func origins() async throws {
+        let fixture = try await Fixture()
+        defer { fixture.clean() }
+        // As GitHub has it. Without these a file URL sends every file.
+        try await fixture.run("config", "uploadpack.allowFilter", "true")
+        try await fixture.run("config", "uploadpack.allowAnySHA1InWant", "true")
+        let body = (1...9).map { "line \($0)\n" }.joined()
+        let written = try await fixture.commit("old name.php", body)
+        try await fixture.run("mv", "old name.php", "new[1].php")
+        // Changed as it moves, so that git has to read both to follow it.
+        try (body + "moved\n").write(
+            to: fixture.source.appendingPathComponent("new[1].php"), atomically: true, encoding: .utf8
+        )
+        try await fixture.run("add", "-A")
+        try await fixture.run("commit", "--quiet", "--author=Mira <1+mira@users.noreply.github.com>", "-m", "Move (#5)")
+        let moved = try await fixture.run("rev-parse", "HEAD")
+        let last = try await fixture.commit("new[1].php", "first\n" + body + "moved\n")
+        try await fixture.run("update-ref", "refs/pull/7/head", last)
+
+        let stages = Stages()
+        func ask(_ commit: String, _ path: String) async throws -> [LineOrigin] {
+            try await RepositoryClones.origins(
+                of: FileAtCommit(commit: commit, path: path), repository: "octo/app", number: 7,
+                under: fixture.root, token: nil, remote: fixture.source.absoluteString,
+                progress: { await stages.add($0) }
+            )
+        }
+        let origins = try await ask(last, "new[1].php")
+        #expect(origins.map(\.lines) == [1...1, 2...10, 11...11])
+        #expect(origins.map(\.abbreviated) == [last, written, moved].map { String($0.prefix(7)) })
+        #expect(origins.map(\.author) == ["t", "t", "mira"])
+        #expect(origins.last?.pullRequest?.number == 5)
+        // Not one version of the file was there after cloning.
+        #expect(await stages.all == [.cloning, .fetching])
+
+        await #expect(throws: RepositoryClones.Failure.self) { try await ask(last, "nothing.php") }
+
+        // With GitHub gone, what was read once is still answered.
+        try FileManager.default.moveItem(
+            at: fixture.source, to: fixture.source.appendingPathExtension("gone")
+        )
+        #expect(try await ask(last, "new[1].php") == origins)
+        #expect(try await ask(written, "old name.php").map(\.lines) == [1...9])
+    }
+
+    private actor Stages {
+        private(set) var all: [RepositoryClones.Stage] = []
+        func add(_ stage: RepositoryClones.Stage) { all.append(stage) }
+    }
+
     @Test("A commit's files are listed, read and searched with no tree")
     func readsWithoutATree() async throws {
         var fixture = try await Fixture()

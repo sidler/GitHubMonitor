@@ -553,13 +553,18 @@ private struct LineOriginView: View {
                 Text("This line is new here. Nobody wrote it before.")
             } else {
                 switch state {
-                case .loading, nil: ProgressView().controlSize(.small)
+                case nil: ProgressView().controlSize(.small)
+                case .loading(let stage):
+                    HStack(spacing: 6) {
+                        ProgressView().controlSize(.small)
+                        if let stage { Text(stage.words).foregroundStyle(.secondary) }
+                    }
                 case .failed(let why): Text(why).foregroundStyle(Ink.red)
                 case .loaded:
                     if let origin = state?.origin(of: asked.line) {
                         commit(origin)
                     } else {
-                        Text("GitHub does not say who wrote this line.").foregroundStyle(.secondary)
+                        Text("git does not say who wrote this line.").foregroundStyle(.secondary)
                     }
                 }
             }
@@ -569,7 +574,7 @@ private struct LineOriginView: View {
     private func commit(_ origin: LineOrigin) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
-                AvatarView(url: origin.avatarURL, size: 18)
+                if let avatar = origin.avatarURL { AvatarView(url: avatar, size: 18) }
                 Text(origin.author).fontWeight(.medium)
                 Text(RelativeTime.string(for: origin.date))
                     .foregroundStyle(.secondary)
